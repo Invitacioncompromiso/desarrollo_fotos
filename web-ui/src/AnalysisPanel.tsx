@@ -1,0 +1,497 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import clsx from 'clsx';
+
+import {
+  Analisis,
+  FormaTexto,
+  MODELO_POR_DEFECTO,
+  ResultadoAnalisis,
+  analizar,
+  estadoServidor,
+  etiquetaForma,
+  etiquetaNitidez,
+  modelos,
+  prepararImagen,
+} from './analysis';
+
+export type EstadoAnalisis = 'sin-imagen' | 'pendiente' | 'analizando' | 'listo' | 'error';
+
+/** Which element or text the pointer is over, so the source image can mark it. */
+export type Resaltado = { tipo: 'e' | 't'; indice: number } | null;
+
+function leerPreferencia(clave: string, porDefecto: string) {
+  try {
+    return localStorage.getItem(clave) ?? porDefecto;
+  } catch {
+    return porDefecto;
+  }
+}
+
+function guardarPreferencia(clave: string, valor: string) {
+  try {
+    localStorage.setItem(clave, valor);
+  } catch {
+    // Preferences are a convenience; ignore blocked storage.
+  }
+}
+
+const usd = (valor: number) => (valor < 0.01 ? `${(valor * 100).toFixed(2)} ¢` : `${valor.toFixed(3)} $`);
+
+export default function AnalysisPanel({
+  file,
+  resultado,
+  setResultado,
+  estado,
+  setEstado,
+  setResaltado,
+  onUsarColores,
+  onEnderezar,
+  iniciar,
+  proyecto,
+}: {
+  /** Project id, so the local server keeps a disk copy of the paid result. */
+  proyecto: string | null;
+  onEnderezar: () => void;
+  /** Incremented by the wizard to start an analysis (the "Analizar" button). */
+  iniciar: number;
+  file: File | null;
+  resultado: ResultadoAnalisis | null;
+  setResultado: React.Dispatch<React.SetStateAction<ResultadoAnalisis | null>>;
+  estado: EstadoAnalisis;
+  setEstado: (estado: EstadoAnalisis) => void;
+  setResaltado: (resaltado: Resaltado) => void;
+  onUsarColores: (cantidad: number) => void;
+}) {
+  const [modelo, setModelo] = useState(() => leerPreferencia('analisis:modelo', MODELO_POR_DEFECTO));
+  const [configurado, setConfigurado] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [gastoSesion, setGastoSesion] = useState(0);
+  const [segundos, setSegundos] = useState(0);
+  const peticion = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    void estadoServidor().then((estado) => setConfigurado(estado?.configurado ?? false));
+  }, []);
+
+  const ejecutar = useCallback(
+    async (forzar = false) => {
+      if (!file) return;
+      peticion.current?.abort();
+      const controlador = new AbortController();
+      peticion.current = controlador;
+      setEstado('analizando');
+      setError(null);
+      setSegundos(0);
+      const inicio = Date.now();
+      const reloj = window.setInterval(() => setSegundos(Math.round((Date.now() - inicio) / 1000)), 500);
+      try {
+        const imagen = await prepararImagen(file);
+        const nuevo = await analizar(imagen, modelo, { forzar, signal: controlador.signal, proyecto });
+        if (controlador.signal.aborted) return;
+        setResultado(nuevo);
+        if (!nuevo.desdeCache && nuevo.costeUsd) setGastoSesion((total) => total + nuevo.costeUsd!);
+        setEstado('listo');
+      } catch (causa) {
+        if (controlador.signal.aborted) return;
+        setError(causa instanceof Error ? causa.message : String(causa));
+        setEstado('error');
+      } finally {
+        window.clearInterval(reloj);
+      }
+    },
+    [file, modelo, proyecto, setEstado, setResultado],
+  );
+
+  // A different image cancels any analysis in flight. The report itself is
+  // owned by the project (App): it may be restored, so it is not cleared here.
+  // Analysis only starts when the wizard asks, so uploading never spends money.
+  useEffect(() => {
+    peticion.current?.abort();
+    setError(null);
+  }, [file]);
+
+  useEffect(() => {
+    if (iniciar > 0 && file) void ejecutar();
+    // Only a new request from the wizard should start a run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [iniciar]);
+
+  const editar = (cambio: (a: Analisis) => Analisis) =>
+    setResultado((actual) => (actual ? { ...actual, analisis: cambio(actual.analisis) } : actual));
+
+  const descargarJson = () => {
+    if (!resultado || !file) return;
+    const blob = new Blob([JSON.stringify(resultado, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${file.name.replace(/\.[^.]+$/, '')}.analisis.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const a = resultado?.analisis;
+
+  return (
+    <div className="rounded-lg border border-slate-800 bg-slate-900/50">
+      {/* Header: status, model and actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <EstadoIcono estado={estado} />
+          <div>
+            <h2 className="text-sm font-semibold">Análisis con IA</h2>
+            <p className="text-xs text-slate-400">
+              {estado === 'sin-imagen' && 'Sube una imagen para analizarla.'}
+              {estado === 'pendiente' && (configurado === false ? 'Falta configurar la clave de OpenRouter.' : 'Listo para analizar.')}
+              {estado === 'analizando' && `Analizando la imagen… ${segundos}s`}
+              {estado === 'listo' && resultado && (
+                <>
+                  <span className="font-medium text-emerald-300">Imagen analizada</span>
+                  {' · '}
+                  {resultado.desdeCache ? 'desde caché, sin coste' : `${(resultado.ms / 1000).toFixed(1)} s`}
+                  {!resultado.desdeCache && resultado.costeUsd !== null && ` · ${usd(resultado.costeUsd)}`}
+                </>
+              )}
+              {estado === 'error' && <span className="text-rose-300">No se pudo analizar.</span>}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={modelo}
+            onChange={(event) => {
+              setModelo(event.target.value);
+              guardarPreferencia('analisis:modelo', event.target.value);
+            }}
+            className="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs"
+            aria-label="Modelo de IA"
+          >
+            {modelos.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.nombre}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={!file || estado === 'analizando' || configurado === false}
+            onClick={() => void ejecutar(estado === 'listo')}
+            className="rounded-md bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+          >
+            {estado === 'analizando' ? 'Analizando…' : estado === 'listo' ? 'Volver a analizar' : estado === 'error' ? 'Reintentar' : 'Analizar imagen'}
+          </button>
+          {estado === 'analizando' && (
+            <button
+              type="button"
+              onClick={() => {
+                peticion.current?.abort();
+                setEstado(resultado ? 'listo' : 'pendiente');
+              }}
+              className="rounded-md border border-slate-700 px-3 py-1.5 text-xs hover:border-slate-500"
+            >
+              Cancelar
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 text-xs text-slate-500">
+        {gastoSesion > 0 && <span>Gasto de esta sesión: {usd(gastoSesion)}</span>}
+        <span>La imagen se envía a OpenRouter solo al analizar.</span>
+      </div>
+
+      {estado === 'analizando' && (
+        <div className="mx-4 mb-4 h-1 overflow-hidden rounded bg-slate-800">
+          <div className="h-full w-1/3 animate-[progreso_1.4s_ease-in-out_infinite] rounded bg-violet-500" />
+        </div>
+      )}
+
+      {configurado === false && (
+        <p className="mx-4 mb-4 rounded border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+          Falta <code>OPENROUTER_API_KEY</code> en <code>web-ui/.env</code>. Añádela y reinicia el servidor.
+        </p>
+      )}
+
+      {error && (
+        <p className="mx-4 mb-4 rounded border border-rose-800 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">{error}</p>
+      )}
+
+      {a && (
+        <div className="space-y-5 border-t border-slate-800 px-4 py-4 text-sm">
+          <div>
+            <Titulo>Resumen</Titulo>
+            <p className="text-slate-200">{a.resumen}</p>
+            {a.tipo && <p className="mt-1 text-xs text-slate-500">Tipo: {a.tipo}</p>}
+          </div>
+
+          <div>
+            <Titulo>Captura</Titulo>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded bg-slate-800 px-1.5 py-0.5">{a.captura.es_foto ? '📷 Foto de un logo físico' : '🖥️ Archivo digital'}</span>
+              {a.captura.es_foto && (
+                <>
+                  <span
+                    className={clsx(
+                      'rounded px-1.5 py-0.5',
+                      a.captura.perspectiva === 'fuerte' ? 'bg-rose-500/15 text-rose-300' : a.captura.perspectiva === 'leve' ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-300',
+                    )}
+                  >
+                    Perspectiva {a.captura.perspectiva}
+                  </span>
+                  <span className="rounded bg-slate-800 px-1.5 py-0.5">Superficie {a.captura.superficie}</span>
+                </>
+              )}
+              {a.captura.simetrico && <span className="rounded bg-slate-800 px-1.5 py-0.5">↔ Diseño simétrico</span>}
+              <button type="button" onClick={onEnderezar} className="text-violet-300 hover:underline">
+                📐 Enderezar
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <Titulo>
+              Elementos detectados ({a.elementos.length})
+              <span className="ml-2 font-normal normal-case text-slate-600">pasa el ratón para verlo en la imagen</span>
+            </Titulo>
+            <div className="space-y-2">
+              {a.elementos.map((el, i) => (
+                <div
+                  key={i}
+                  onMouseEnter={() => setResaltado({ tipo: 'e', indice: i })}
+                  onMouseLeave={() => setResaltado(null)}
+                  className="group rounded border border-slate-800 bg-slate-950/50 px-3 py-2 transition hover:border-violet-500/60"
+                >
+                  <div className="flex items-start gap-2">
+                    <input
+                      value={el.nombre}
+                      onChange={(event) =>
+                        editar((x) => ({
+                          ...x,
+                          elementos: x.elementos.map((e, j) => (j === i ? { ...e, nombre: event.target.value } : e)),
+                        }))
+                      }
+                      className="min-w-0 flex-1 bg-transparent font-medium text-slate-100 outline-none focus:underline"
+                    />
+                    {el.es_foto_real && (
+                      <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">foto real → plano</span>
+                    )}
+                    <div className="flex shrink-0 gap-1">
+                      {el.colores.slice(0, 5).map((hex, k) => (
+                        <span key={k} title={hex} className="h-4 w-4 rounded-sm border border-slate-700" style={{ background: hex }} />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Quitar ${el.nombre}`}
+                      onClick={() => editar((x) => ({ ...x, elementos: x.elementos.filter((_, j) => j !== i) }))}
+                      className="shrink-0 text-slate-600 hover:text-rose-300"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <textarea
+                    value={el.descripcion}
+                    rows={1}
+                    onChange={(event) =>
+                      editar((x) => ({
+                        ...x,
+                        elementos: x.elementos.map((e, j) => (j === i ? { ...e, descripcion: event.target.value } : e)),
+                      }))
+                    }
+                    className="mt-1 w-full resize-y bg-transparent text-xs text-slate-400 outline-none focus:text-slate-200"
+                  />
+                  <p className="text-[11px] text-slate-600">{el.posicion}</p>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  editar((x) => ({
+                    ...x,
+                    elementos: [
+                      ...x.elementos,
+                      { nombre: 'Nuevo elemento', descripcion: 'Describe su forma', posicion: '', caja: { x0: 0, y0: 0, x1: 0, y1: 0 }, colores: [], es_foto_real: false },
+                    ],
+                  }))
+                }
+                className="text-xs text-violet-300 hover:underline"
+              >
+                + Añadir un elemento que la IA no vio
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <Titulo>Textos ({a.textos.length})</Titulo>
+            {a.textos.length === 0 && <p className="text-xs text-slate-500">No se detectó texto.</p>}
+            <div className="space-y-2">
+              {a.textos.map((t, i) => (
+                <div
+                  key={i}
+                  onMouseEnter={() => setResaltado({ tipo: 't', indice: i })}
+                  onMouseLeave={() => setResaltado(null)}
+                  className="grid gap-2 rounded border border-slate-800 bg-slate-950/50 px-3 py-2 transition hover:border-violet-500/60 sm:grid-cols-[1fr_auto]"
+                >
+                  <div className="min-w-0">
+                    <input
+                      value={t.texto}
+                      onChange={(event) =>
+                        editar((x) => ({ ...x, textos: x.textos.map((e, j) => (j === i ? { ...e, texto: event.target.value } : e)) }))
+                      }
+                      className="w-full bg-transparent font-medium text-slate-100 outline-none focus:underline"
+                    />
+                    <p className="text-xs text-slate-400">{t.estilo}</p>
+                    {t.fuentes_parecidas.length > 0 && (
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Fuentes parecidas:{' '}
+                        {t.fuentes_parecidas.map((fuente, k) => (
+                          <React.Fragment key={fuente}>
+                            {k > 0 && ', '}
+                            <a
+                              href={`https://fonts.google.com/?query=${encodeURIComponent(fuente)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-sky-400 hover:underline"
+                            >
+                              {fuente}
+                            </a>
+                          </React.Fragment>
+                        ))}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 sm:flex-col sm:items-end">
+                    <select
+                      value={t.forma}
+                      onChange={(event) =>
+                        editar((x) => ({
+                          ...x,
+                          textos: x.textos.map((e, j) => (j === i ? { ...e, forma: event.target.value as FormaTexto } : e)),
+                        }))
+                      }
+                      className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs"
+                      aria-label="Forma del texto"
+                    >
+                      {(Object.keys(etiquetaForma) as FormaTexto[]).map((forma) => (
+                        <option key={forma} value={forma}>
+                          {etiquetaForma[forma]}
+                        </option>
+                      ))}
+                    </select>
+                    {t.color && (
+                      <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                        <span className="h-3 w-3 rounded-sm border border-slate-700" style={{ background: t.color }} />
+                        {t.color}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <Titulo>Paleta ({a.paleta.length} colores) <span className="ml-2 font-normal normal-case text-slate-600">clic en un color para corregirlo</span></Titulo>
+            <div className="flex flex-wrap gap-2">
+              {a.paleta.map((p, i) => (
+                <label key={i} title={`${p.nombre} — ${p.uso}`} className="flex cursor-pointer items-center gap-2 rounded border border-slate-800 bg-slate-950/50 py-1 pl-1 pr-2">
+                  <input
+                    type="color"
+                    value={/^#[0-9a-f]{6}$/i.test(p.hex) ? p.hex : '#000000'}
+                    onChange={(event) =>
+                      editar((x) => ({ ...x, paleta: x.paleta.map((e, j) => (j === i ? { ...e, hex: event.target.value } : e)) }))
+                    }
+                    className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
+                  <span className="text-xs">
+                    <span className="block text-slate-200">{p.nombre}</span>
+                    <span className="font-mono text-[10px] text-slate-500">{p.hex}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {a.paleta.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onUsarColores(a.paleta.length + a.degradados.length)}
+                className="mt-2 text-xs text-violet-300 hover:underline"
+                title="Ajusta el control Colores del trazado al número de colores detectados (los degradados cuentan como un tono extra)"
+              >
+                Usar {a.paleta.length + a.degradados.length} colores en el vectorizado
+              </button>
+            )}
+          </div>
+
+          {a.degradados.length > 0 && (
+            <div>
+              <Titulo>Degradados → 2 tonos</Titulo>
+              <div className="space-y-1">
+                {a.degradados.map((d, i) => (
+                  <div key={i} className="flex items-center gap-2 text-xs">
+                    <span className="h-4 w-10 rounded-sm border border-slate-700" style={{ background: `linear-gradient(90deg, ${d.tono_claro}, ${d.tono_oscuro})` }} />
+                    <span className="text-slate-500">→</span>
+                    <span className="h-4 w-4 rounded-sm border border-slate-700" style={{ background: d.tono_claro }} />
+                    <span className="h-4 w-4 rounded-sm border border-slate-700" style={{ background: d.tono_oscuro }} />
+                    <span className="text-slate-300">{d.elemento}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <Titulo>Calidad de la imagen</Titulo>
+            <p className="text-xs">
+              <span
+                className={clsx(
+                  'rounded px-1.5 py-0.5',
+                  a.calidad.nitidez === 'nitida' && 'bg-emerald-500/15 text-emerald-300',
+                  a.calidad.nitidez === 'algo_borrosa' && 'bg-amber-500/15 text-amber-300',
+                  a.calidad.nitidez === 'muy_borrosa' && 'bg-rose-500/15 text-rose-300',
+                )}
+              >
+                {etiquetaNitidez[a.calidad.nitidez] ?? a.calidad.nitidez}
+              </span>
+              {a.calidad.problemas.length > 0 && <span className="ml-2 text-slate-400">{a.calidad.problemas.join(' · ')}</span>}
+            </p>
+            {a.calidad.recomendacion && <p className="mt-1 text-xs text-slate-300">💡 {a.calidad.recomendacion}</p>}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3 text-xs text-slate-500">
+            <span>
+              {resultado!.modelo}
+              {resultado!.tokensEntrada !== null && ` · ${resultado!.tokensEntrada} + ${resultado!.tokensSalida} tokens`}
+            </span>
+            <button type="button" onClick={descargarJson} className="text-sky-400 hover:underline">
+              Descargar análisis (JSON)
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Titulo({ children }: { children: React.ReactNode }) {
+  return <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{children}</h3>;
+}
+
+function EstadoIcono({ estado }: { estado: EstadoAnalisis }) {
+  if (estado === 'listo') {
+    return (
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-slate-950" aria-label="Analizada">
+        <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+        </svg>
+      </span>
+    );
+  }
+  if (estado === 'analizando') {
+    return <span className="h-8 w-8 animate-spin rounded-full border-2 border-violet-500 border-t-transparent" aria-label="Analizando" />;
+  }
+  if (estado === 'error') {
+    return <span className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500/20 text-rose-300">!</span>;
+  }
+  return <span className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-700 text-xs text-slate-500">IA</span>;
+}

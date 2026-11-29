@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vectorizador de logos — imagen a SVG limpio en tu navegador</title>
+    <meta
+      name="description"
+      content="Convierte logos e iconos en SVG limpio y editable sin salir del navegador. Detecta el texto y lo redibuja con la fuente de Google Fonts más parecida. No se sube nada."
+    />
+    <meta name="color-scheme" content="dark" />
+    <!-- Inlined so the page makes no extra request for it. -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%2338bdf8' stroke-width='3'/%3E%3Ccircle cx='16' cy='5' r='3.5' fill='%23f8fafc'/%3E%3Ccircle cx='16' cy='27' r='3.5' fill='%23f8fafc'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body class="bg-slate-950 text-slate-100">
+    <div id="root"></div>
+    <noscript>
+      Open Vectorizer runs the conversion in your browser, so JavaScript and
+      WebAssembly are required.
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

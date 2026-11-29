@@ -177,17 +177,17 @@ export default function RedrawPanel({
         <div className="flex items-center gap-3">
           <Icono estado={elegidaVersion ? 'listo' : generando ? 'generando' : 'pendiente'} />
           <div>
-            <h2 className="text-sm font-semibold">Redibujo plano con IA</h2>
+            <h2 className="text-sm font-semibold">Redibujo en limpio</h2>
             <p className="text-xs text-muted-foreground">
-              {!listo && 'Disponible cuando termine el análisis (fase 1).'}
-              {listo && !versiones.length && 'Seedream 5.5 redibuja el logo en colores planos usando tu análisis.'}
-              {listo && generando && 'Generando versiones… (≈ 20–40 s cada una, en paralelo)'}
+              {!listo && 'Disponible cuando termine el análisis.'}
+              {listo && !versiones.length && 'Genera versiones limpias del logo, en colores planos, a partir del análisis.'}
+              {listo && generando && 'Generando versiones… (unos segundos cada una)'}
               {listo && !generando && versiones.length > 0 && !elegidaVersion && 'Elige la versión que mejor conserve el diseño.'}
               {elegidaVersion && <span className="font-medium text-success">Versión elegida · lista para la siguiente fase</span>}
             </p>
           </div>
         </div>
-        {gasto > 0 && <span className="text-xs text-muted-foreground">Gasto en redibujos: {usd(gasto)}</span>}
+        {esAdmin && gasto > 0 && <span className="text-xs text-muted-foreground">Gasto en redibujos: {usd(gasto)}</span>}
       </div>
 
       {listo && (
@@ -202,7 +202,7 @@ export default function RedrawPanel({
               <span>
                 {fuente
                   ? 'Se enviará la foto enderezada (vista de frente).'
-                  : `Es una foto de móvil (perspectiva ${analisis!.analisis.captura.perspectiva}). Enderézala antes de redibujar para que la IA no tenga que adivinar el ángulo.`}
+                  : `Es una foto de móvil (perspectiva ${analisis!.analisis.captura.perspectiva}). Enderézala antes de redibujar para obtener un resultado más fiel.`}
               </span>
               <button type="button" onClick={onEnderezar} className="rounded-md border border-current px-2.5 py-1 font-semibold">
                 <CropIcon className="me-1 inline size-3.5 align-[-2px]" />{fuente ? 'Ajustar enderezado' : 'Enderezar foto'}
@@ -302,7 +302,7 @@ export default function RedrawPanel({
               onClick={() => generar(cantidad)}
               className="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
             >
-              {versiones.length ? `Generar ${cantidad} más` : `Redibujar ${cantidad} ${cantidad === 1 ? 'versión' : 'versiones'}`} (≈ {usd(costeEstimado(resolucion, cantidad))})
+              {versiones.length ? `Generar ${cantidad} más` : `Redibujar ${cantidad} ${cantidad === 1 ? 'versión' : 'versiones'}`}{esAdmin && ` (≈ ${usd(costeEstimado(resolucion, cantidad))})`}
             </button>
             {generando && (
               <button
@@ -319,9 +319,12 @@ export default function RedrawPanel({
               </button>
             )}
           </div>
-          <p className="text-[11px] text-faint-foreground">
-            La imagen y la instrucción se envían a OpenRouter (Seedream 5.5). Una generación fallida no se cobra.
-          </p>
+          {esAdmin && (
+            <p className="text-[11px] text-faint-foreground">
+              <span className="me-1.5 rounded-sm bg-muted px-1 py-px text-[10px]">admin</span>
+              La imagen y la instrucción se envían a OpenRouter (Seedream 5.5). Una generación fallida no se cobra.
+            </p>
+          )}
 
           {versiones.length > 0 && (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -338,7 +341,7 @@ export default function RedrawPanel({
                       Versión {i + 1}
                       {v.id === elegida && <span className="ml-2 text-success">✓ Elegida</span>}
                     </span>
-                    {v.estado === 'lista' && v.ms !== undefined && (
+                    {esAdmin && v.estado === 'lista' && v.ms !== undefined && (
                       <span className="text-faint-foreground">
                         {(v.ms / 1000).toFixed(0)} s{v.costeUsd ? ` · ${usd(v.costeUsd)}` : ''}
                       </span>
@@ -361,7 +364,7 @@ export default function RedrawPanel({
                           }
                           className="mt-3 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
                         >
-                          ↻ Reintentar (≈ {usd(costeEstimado(pedidos.current.get(v.id)?.resolucion ?? resolucion, 1))})
+                          ↻ Reintentar{esAdmin && ` (≈ ${usd(costeEstimado(pedidos.current.get(v.id)?.resolucion ?? resolucion, 1))})`}
                         </button>
                       </div>
                     )}

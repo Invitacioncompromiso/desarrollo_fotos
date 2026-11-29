@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { CameraIcon, CropIcon, LightbulbIcon, MonitorIcon, XIcon } from 'lucide-react';
+import { CameraIcon, CropIcon, LightbulbIcon, MonitorIcon, ScanSearchIcon, XIcon } from 'lucide-react';
 
 import {
   Analisis,
@@ -49,7 +49,10 @@ export default function AnalysisPanel({
   onEnderezar,
   iniciar,
   proyecto,
+  esAdmin,
 }: {
+  /** Costs, model, tokens and setup hints are for the administrator only. */
+  esAdmin: boolean;
   /** Project id, so the local server keeps a disk copy of the paid result. */
   proyecto: string | null;
   onEnderezar: () => void;
@@ -140,17 +143,21 @@ export default function AnalysisPanel({
         <div className="flex items-center gap-3">
           <EstadoIcono estado={estado} />
           <div>
-            <h2 className="text-sm font-semibold">Análisis con IA</h2>
+            <h2 className="text-sm font-semibold">Análisis de la imagen</h2>
             <p className="text-xs text-muted-foreground">
               {estado === 'sin-imagen' && 'Sube una imagen para analizarla.'}
-              {estado === 'pendiente' && (configurado === false ? 'Falta configurar la clave de OpenRouter.' : 'Listo para analizar.')}
+              {estado === 'pendiente' && (configurado === false ? (esAdmin ? 'Falta configurar la clave de OpenRouter.' : 'El servicio no está disponible en este momento.') : 'Listo para analizar.')}
               {estado === 'analizando' && `Analizando la imagen… ${segundos}s`}
               {estado === 'listo' && resultado && (
                 <>
                   <span className="font-medium text-success">Imagen analizada</span>
-                  {' · '}
-                  {resultado.desdeCache ? 'desde caché, sin coste' : `${(resultado.ms / 1000).toFixed(1)} s`}
-                  {!resultado.desdeCache && resultado.costeUsd !== null && ` · ${usd(resultado.costeUsd)}`}
+                  {esAdmin && (
+                    <>
+                      {' · '}
+                      {resultado.desdeCache ? 'desde caché, sin coste' : `${(resultado.ms / 1000).toFixed(1)} s`}
+                      {!resultado.desdeCache && resultado.costeUsd != null && ` · ${usd(resultado.costeUsd)}`}
+                    </>
+                  )}
                 </>
               )}
               {estado === 'error' && <span className="text-danger">No se pudo analizar.</span>}
@@ -159,7 +166,7 @@ export default function AnalysisPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          {esAdmin && <select
             value={modelo}
             onChange={(event) => {
               setModelo(event.target.value);
@@ -173,7 +180,7 @@ export default function AnalysisPanel({
                 {m.nombre}
               </option>
             ))}
-          </select>
+          </select>}
           <button
             type="button"
             disabled={!file || estado === 'analizando' || configurado === false}
@@ -197,10 +204,13 @@ export default function AnalysisPanel({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 text-xs text-muted-foreground">
-        {gastoSesion > 0 && <span>Gasto de esta sesión: {usd(gastoSesion)}</span>}
-        <span>La imagen se envía a OpenRouter solo al analizar.</span>
-      </div>
+      {esAdmin && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 text-xs text-muted-foreground">
+          <span className="rounded-sm bg-muted px-1 py-px text-[10px]">admin</span>
+          {gastoSesion > 0 && <span>Gasto de esta sesión: {usd(gastoSesion)}</span>}
+          <span>La imagen se envía a OpenRouter solo al analizar.</span>
+        </div>
+      )}
 
       {estado === 'analizando' && (
         <div className="mx-4 mb-4 h-1 overflow-hidden rounded-sm bg-muted">
@@ -208,7 +218,7 @@ export default function AnalysisPanel({
         </div>
       )}
 
-      {configurado === false && (
+      {configurado === false && esAdmin && (
         <p className="mx-4 mb-4 rounded-sm border border-warning/40 bg-warning-muted px-3 py-2 text-xs text-warning">
           Falta <code>OPENROUTER_API_KEY</code> en <code>web-ui/.env</code>. Añádela y reinicia el servidor.
         </p>
@@ -318,7 +328,7 @@ export default function AnalysisPanel({
                 }
                 className="text-xs text-primary hover:underline"
               >
-                + Añadir un elemento que la IA no vio
+                + Añadir un elemento que falta
               </button>
             </div>
           </div>
@@ -459,15 +469,17 @@ export default function AnalysisPanel({
             {a.calidad.recomendacion && <p className="mt-1 text-xs text-foreground/90"><LightbulbIcon className="me-1 inline size-3.5 align-[-2px]" />{a.calidad.recomendacion}</p>}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-            <span>
-              {resultado!.modelo}
-              {resultado!.tokensEntrada !== null && ` · ${resultado!.tokensEntrada} + ${resultado!.tokensSalida} tokens`}
-            </span>
-            <button type="button" onClick={descargarJson} className="text-primary hover:underline">
-              Descargar análisis (JSON)
-            </button>
-          </div>
+          {esAdmin && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+              <span>
+                {resultado!.modelo}
+                {resultado!.tokensEntrada != null && ` · ${resultado!.tokensEntrada} + ${resultado!.tokensSalida} tokens`}
+              </span>
+              <button type="button" onClick={descargarJson} className="text-primary hover:underline">
+                Descargar análisis (JSON)
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -494,5 +506,9 @@ function EstadoIcono({ estado }: { estado: EstadoAnalisis }) {
   if (estado === 'error') {
     return <span className="flex h-8 w-8 items-center justify-center rounded-full bg-danger/20 text-danger">!</span>;
   }
-  return <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-xs text-muted-foreground">IA</span>;
+  return (
+    <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted-foreground">
+      <ScanSearchIcon className="size-4" />
+    </span>
+  );
 }

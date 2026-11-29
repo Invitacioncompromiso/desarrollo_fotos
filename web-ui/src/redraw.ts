@@ -40,7 +40,7 @@ export function errorDeConexionLocal(causa: unknown): ErrorApi {
   if (causa instanceof ErrorApi) return causa;
   if (causa instanceof DOMException && causa.name === 'AbortError') return new ErrorApi('Cancelado.', 'CANCELADO');
   return new ErrorApi(
-    'No se pudo contactar con el servidor local. ¿Sigue abierta la ventana donde se ejecutó «npx vite»?',
+    'No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.',
     'SERVIDOR_LOCAL',
     true,
   );

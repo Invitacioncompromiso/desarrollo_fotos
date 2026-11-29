@@ -228,7 +228,7 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
           </div>
           <div className="mt-2 flex flex-wrap gap-3 text-xs">
             <button type="button" onClick={() => setEsquinas(sugeridas)} className="text-primary hover:underline">
-              ↺ Esquinas sugeridas por la IA
+              ↺ Esquinas sugeridas
             </button>
             <button
               type="button"
@@ -264,7 +264,7 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
           {captura && (captura.superficie === 'tela' || captura.superficie === 'curva') && (
             <p className="mt-3 rounded-sm border border-warning/40 bg-warning-muted px-3 py-2 text-xs text-warning">
               La superficie es {captura.superficie === 'tela' ? 'tela' : 'curva'}: enderezar corrige el ángulo, pero no las
-              {captura.superficie === 'tela' ? ' arrugas' : ' curvas'}. El redibujo con IA se encargará del resto; genera 3–4 versiones.
+              {captura.superficie === 'tela' ? ' arrugas' : ' curvas'}. El redibujo se encargará del resto; genera 3–4 versiones.
             </p>
           )}
           {error && <p className="mt-3 text-xs text-danger">{error}</p>}

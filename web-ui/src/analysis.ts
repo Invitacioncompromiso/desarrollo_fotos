@@ -247,7 +247,7 @@ export async function analizar(
   } catch (causa) {
     if (causa instanceof DOMException && causa.name === 'AbortError') throw causa;
     // The browser could not reach our own server at all.
-    throw new Error('No se pudo contactar con el servidor local. ¿Sigue abierta la ventana donde se ejecutó «npx vite»?');
+    throw new Error('No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.');
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) {

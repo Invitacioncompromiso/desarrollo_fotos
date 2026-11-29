@@ -57,22 +57,52 @@ function ipDe(c: Context): string {
   }
 }
 
+const esAdmin = (c: Context<Entorno>) => c.get('usuario')?.rol === 'admin';
+
+/**
+ * Customers never see how the service works: no provider or model names, no
+ * prices. The administrator gets the technical message and code instead.
+ */
+function mensajeParaCliente(error: HttpError): { error: string; reintentable: boolean } {
+  if (/moderat|content polic|safety/i.test(error.message)) {
+    return {
+      error: 'No se pudo procesar esta imagen con estas indicaciones. Prueba a cambiar las indicaciones o a usar otra imagen.',
+      reintentable: false,
+    };
+  }
+  if (error.upstream && [401, 402, 403].includes(error.status)) {
+    return { error: 'El servicio no está disponible en este momento. Inténtalo más tarde.', reintentable: false };
+  }
+  if (error.status === 413) return { error: error.message, reintentable: false };
+  return { error: 'No se pudo completar. Comprueba tu conexión e inténtalo de nuevo en un momento.', reintentable: true };
+}
+
 /** Errors from the AI calls, in the shape the page already understands. */
-function respuestaDeError(c: Context, error: unknown) {
+function respuestaDeError(c: Context<Entorno>, error: unknown) {
   if (error instanceof HttpError) {
-    return c.json(
-      {
-        error: error.upstream ? explain(error.status, error.message) : error.message,
-        codigo: error.codigo ?? (error.upstream ? `HTTP_${error.status}` : undefined),
-        // 5xx from OpenRouter (generation failed, not billed) and network drops
-        // can be retried by hand from the page.
-        reintentable: error.reintentable || error.status >= 500 || error.status === 429 || error.status === 408,
-      },
-      error.status as 400,
-    );
+    // Always logged in full on the server, whoever made the request.
+    console.error(`[ia] ${error.status} ${error.codigo ?? ''} ${error.message}`);
+    const reintentable = error.reintentable || error.status >= 500 || error.status === 429 || error.status === 408;
+    const cuerpo = esAdmin(c)
+      ? {
+          error: error.upstream ? explain(error.status, error.message) : error.message,
+          codigo: error.codigo ?? (error.upstream ? `HTTP_${error.status}` : undefined),
+          // 5xx from OpenRouter (generation failed, not billed) and network
+          // drops can be retried by hand from the page.
+          reintentable,
+        }
+      : mensajeParaCliente(error);
+    return c.json(cuerpo, error.status as 400);
   }
   console.error('[api] error inesperado:', error);
-  return c.json({ error: error instanceof Error ? error.message : String(error) }, 500);
+  return c.json({ error: esAdmin(c) && error instanceof Error ? error.message : 'No se pudo completar. Inténtalo de nuevo.' }, 500);
+}
+
+/** Cost, model and token counts are business data: only the administrator receives them. */
+function sinDatosInternos<T extends Record<string, unknown>>(c: Context<Entorno>, datos: T): Partial<T> {
+  if (esAdmin(c)) return datos;
+  const { costeUsd: _c, modelo: _m, tokensEntrada: _te, tokensSalida: _ts, ...resto } = datos as Record<string, unknown>;
+  return resto as Partial<T>;
 }
 
 export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
@@ -86,13 +116,19 @@ export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
 
   // ---------------------------------------------------------------- public
 
-  app.get('/estado', (c) => c.json({ configurado: Boolean(claveOpenRouter()), modeloPorDefecto: DEFAULT_MODEL }));
+  app.get('/estado', (c) =>
+    c.json(esAdmin(c) ? { configurado: Boolean(claveOpenRouter()), modeloPorDefecto: DEFAULT_MODEL } : { configurado: Boolean(claveOpenRouter()) }),
+  );
 
   app.get('/recuperar', async (c) => {
     const proyecto = c.req.query('proyecto');
     if (!esProyecto(proyecto)) return c.json({ error: 'Proyecto no válido.' }, 400);
     try {
-      return c.json(await recuperar(proyecto));
+      const { analisis, redibujos } = await recuperar(proyecto);
+      return c.json({
+        analisis: analisis ? sinDatosInternos(c, analisis) : null,
+        redibujos: redibujos.map((r) => sinDatosInternos(c, r)),
+      });
     } catch (error) {
       console.error('[recuperar]', error);
       return c.json({ error: 'No se pudieron leer los datos guardados.' }, 500);
@@ -100,9 +136,13 @@ export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
   });
 
   /** Common checks for the two paid routes; returns the parsed body or a response. */
-  async function prepararPeticionIA(c: Context) {
+  async function prepararPeticionIA(c: Context<Entorno>) {
     const key = claveOpenRouter();
-    if (!key) return { respuesta: c.json({ error: 'Falta OPENROUTER_API_KEY en web-ui/.env. Añádela y reinicia el servidor.' }, 500) };
+    if (!key) {
+      console.error('[ia] falta OPENROUTER_API_KEY en web-ui/.env');
+      const error = esAdmin(c) ? 'Falta OPENROUTER_API_KEY en web-ui/.env. Añádela y reinicia el servidor.' : 'El servicio no está disponible en este momento. Inténtalo más tarde.';
+      return { respuesta: c.json({ error }, 503) };
+    }
     const body = await c.req.json().catch(() => null);
     const imagen = String(body?.imagen ?? '');
     if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(imagen)) {
@@ -126,7 +166,7 @@ export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
           idServidor = undefined;
         }
       }
-      return c.json({ ...resultado, idServidor });
+      return c.json(sinDatosInternos(c, { ...resultado, idServidor }));
     } catch (error) {
       return respuestaDeError(c, error);
     }
@@ -157,7 +197,7 @@ export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
           idServidor = undefined;
         }
       }
-      return c.json({ ...resultado, idServidor });
+      return c.json(sinDatosInternos(c, { ...resultado, idServidor }));
     } catch (error) {
       return respuestaDeError(c, error);
     }

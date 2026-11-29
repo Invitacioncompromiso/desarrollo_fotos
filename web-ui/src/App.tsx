@@ -160,6 +160,11 @@ export default function App() {
   /** `#/admin` shows the developer panel over the wizard, which keeps its state underneath. */
   const [vistaAdmin, setVistaAdmin] = useState(() => window.location.hash === '#/admin');
   const [usuarioAdmin, setUsuarioAdmin] = useState<UsuarioAdmin | null>(null);
+  /**
+   * Customers see results only: no prices, no model names, no mention of how it
+   * works. Costs and technical details are shown to the administrator alone.
+   */
+  const esAdmin = usuarioAdmin?.rol === 'admin';
   const [file, setFile] = useState<File | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -403,8 +408,8 @@ export default function App() {
       datos.versiones.length ? `${datos.versiones.length} redibujo${datos.versiones.length === 1 ? '' : 's'}` : null,
     ].filter(Boolean);
     setAviso(
-      `Proyecto recuperado${partes.length ? ` (${partes.join(' + ')})` : ''}: lo ya pagado no se vuelve a cobrar.` +
-        (extra ? ` Se restauraron ${extra} resultado(s) de la copia en disco.` : ''),
+      `Proyecto recuperado${partes.length ? ` (${partes.join(' + ')})` : ''}: continúa donde lo dejaste.` +
+        (extra ? ' Se recuperó también el trabajo guardado.' : ''),
     );
     setPasoPendiente(meta.paso as Paso);
     return true;
@@ -427,14 +432,14 @@ export default function App() {
       metaActual.current = { creado: Date.now(), miniatura: await crearMiniatura(next).catch(() => '') };
       // Nothing in the browser, but the server may still hold paid results for it.
       const extra = await completarDesdeDisco(id, false, []);
-      if (extra) setAviso(`Se restauraron ${extra} resultado(s) pagados de la copia en disco: no se vuelven a cobrar.`);
+      if (extra) setAviso('Se recuperó el trabajo guardado de esta imagen.');
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [proyectoId],
   );
 
   async function eliminarProyecto(meta: MetaProyecto) {
-    if (!window.confirm(`¿Borrar el proyecto «${meta.nombre}» de este navegador?\n(La copia en disco de lo pagado se conserva en web-ui/datos.)`)) return;
+    if (!window.confirm(`¿Borrar el proyecto «${meta.nombre}»?`)) return;
     await borrarProyecto(meta.id);
     setProyectos((lista) => lista.filter((p) => p.id !== meta.id));
     if (meta.id === proyectoId) {
@@ -590,7 +595,7 @@ export default function App() {
   switch (paso) {
     case 'subir':
       pista = file ? `Imagen lista: ${file.name}` : 'Empieza subiendo el logo o la foto del cliente.';
-      principal = { etiqueta: 'Analizar con IA (≈ 0,06 $) →', onClick: analizar, disabled: !file };
+      principal = { etiqueta: 'Analizar imagen →', onClick: analizar, disabled: !file };
       break;
     case 'analizar':
       atras = 'subir';
@@ -598,7 +603,7 @@ export default function App() {
         estadoAnalisis === 'analizando'
           ? 'Analizando la imagen… (≈ 30 s)'
           : listo
-            ? 'Revisa el informe y corrige lo que la IA haya visto mal.'
+            ? 'Revisa el informe y corrige lo que haga falta.'
             : estadoAnalisis === 'error'
               ? 'El análisis falló: reinténtalo desde el panel.'
               : 'Pulsa «Analizar imagen» en el panel.';
@@ -780,7 +785,7 @@ export default function App() {
         <section className={seccion('subir', 'overflow-auto')}>
           <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-4 py-8">
             <h2 className="mb-1 text-2xl font-semibold">Sube tu imagen</h2>
-            <p className="mb-6 text-sm text-muted-foreground">Un logo, un icono o una foto de móvil. Después la IA la analizará.</p>
+            <p className="mb-6 text-sm text-muted-foreground">Un logo, un icono o una foto de móvil. Primero la analizaremos para entender bien su diseño.</p>
             <label
               onDragOver={(event) => {
                 event.preventDefault();
@@ -825,7 +830,7 @@ export default function App() {
               <div className="mt-10">
                 <h3 className="mb-1 text-sm font-semibold">Mis proyectos</h3>
                 <p className="mb-3 text-xs text-muted-foreground">
-                  Todo se guarda solo. Ábrelos para seguir donde lo dejaste; lo ya pagado no se vuelve a cobrar.
+                  Todo se guarda solo. Ábrelos para seguir donde lo dejaste.
                 </p>
                 <ul className="grid gap-3 sm:grid-cols-2">
                   {proyectos.map((p) => (
@@ -856,7 +861,7 @@ export default function App() {
                                 {p.redibujos} redibujo{p.redibujos === 1 ? '' : 's'}
                               </span>
                             )}
-                            {p.gastoUsd > 0 && <span className="rounded-sm bg-muted px-1.5 text-muted-foreground">{p.gastoUsd.toFixed(3)} $</span>}
+                            {esAdmin && p.gastoUsd > 0 && <span className="rounded-sm bg-muted px-1.5 text-muted-foreground">{p.gastoUsd.toFixed(3)} $</span>}
                             {p.id === proyectoId && <span className="rounded-sm bg-primary/20 px-1.5 text-primary">Abierto</span>}
                           </span>
                         </span>
@@ -912,6 +917,7 @@ export default function App() {
               onEnderezar={() => irA('enderezar')}
               iniciar={pedidoAnalisis}
               proyecto={proyectoId}
+              esAdmin={esAdmin}
             />
           </div>
         </section>
@@ -944,7 +950,7 @@ export default function App() {
               fuente={enderezada?.url ?? null}
               onEnderezar={() => irA('enderezar')}
               proyecto={proyectoId}
-              esAdmin={usuarioAdmin?.rol === 'admin'}
+              esAdmin={esAdmin}
               analisis={listo ? analisis : null}
               versiones={versiones}
               setVersiones={setVersiones}
@@ -1145,7 +1151,7 @@ function EstadoGuardado({ estado }: { estado: 'guardando' | 'guardado' | 'error'
         'hidden shrink-0 items-center gap-1.5 text-xs md:flex',
         estado === 'error' ? 'text-danger' : 'text-muted-foreground',
       )}
-      title="Todo se guarda automáticamente en este navegador; lo pagado, además, en el disco (web-ui/datos)."
+      title="Tu trabajo se guarda automáticamente."
       role="status"
     >
       {estado === 'guardando' ? (
@@ -1173,7 +1179,7 @@ function GuiaFotos({ onCerrar }: { onCerrar: () => void }) {
   const consejos: [React.ReactNode, string, string][] = [
     [<SmartphoneIcon key="a" />, 'De frente', 'Móvil paralelo al logo, sin inclinarlo. Cuanto más de frente, menos hay que enderezar.'],
     [<ZoomInIcon key="b" />, 'Que ocupe la foto', 'Acércate hasta que el logo llene casi toda la pantalla. Mejor acercarse que usar el zoom.'],
-    [<LightbulbIcon key="c" />, 'Buena luz, sin flash', 'Luz natural o uniforme. El flash crea brillos y reflejos que la IA confunde con diseño.'],
+    [<LightbulbIcon key="c" />, 'Buena luz, sin flash', 'Luz natural o uniforme. El flash crea brillos y reflejos que se confunden con el diseño.'],
     [<ShirtIcon key="d" />, 'Tela estirada', 'Si es una camiseta o gorra, estírala sobre una mesa para quitar arrugas.'],
     [<FocusIcon key="e" />, 'Enfocada', 'Toca la pantalla sobre el logo para enfocar y espera un segundo antes de disparar.'],
   ];

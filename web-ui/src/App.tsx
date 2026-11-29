@@ -702,9 +702,6 @@ export default function App() {
           {file && <EstadoGuardado estado={guardado} />}
 
           <div className="ms-auto flex items-center gap-1">
-            <Button variant="ghost" size="icon" aria-label="Cómo fotografiar un logo" title="Cómo fotografiar un logo" onClick={() => setGuiaAbierta(true)}>
-              <CameraIcon />
-            </Button>
             <ThemeToggle variant="dropdown" />
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -722,10 +719,6 @@ export default function App() {
                   <DropdownMenuItem onClick={() => irA('subir')}>
                     <FolderOpenIcon />
                     Mis proyectos
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setGuiaAbierta(true)}>
-                    <CameraIcon />
-                    Guía para fotografiar logos
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />

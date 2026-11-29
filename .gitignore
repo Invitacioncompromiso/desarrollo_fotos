@@ -6,3 +6,6 @@ node_modules
 .wasm-pack
 web-ui/public/pkg
 .DS_Store
+
+# Instrucciones de subida a GitHub con el token: solo en local, nunca al repositorio.
+subida_commit.md

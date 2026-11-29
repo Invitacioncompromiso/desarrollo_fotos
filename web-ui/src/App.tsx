@@ -8,6 +8,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   CloudIcon,
+  EyeIcon,
   FocusIcon,
   FolderOpenIcon,
   ImageUpIcon,
@@ -164,7 +165,10 @@ export default function App() {
    * Customers see results only: no prices, no model names, no mention of how it
    * works. Costs and technical details are shown to the administrator alone.
    */
-  const esAdmin = usuarioAdmin?.rol === 'admin';
+  const esAdminReal = usuarioAdmin?.rol === 'admin';
+  /** The administrator can preview exactly what a customer sees, without signing out. */
+  const [verComoCliente, setVerComoCliente] = useState(false);
+  const esAdmin = esAdminReal && !verComoCliente;
   const [file, setFile] = useState<File | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -707,6 +711,18 @@ export default function App() {
           {file && <EstadoGuardado estado={guardado} />}
 
           <div className="ms-auto flex items-center gap-1">
+            {esAdminReal && verComoCliente && (
+              <button
+                type="button"
+                onClick={() => setVerComoCliente(false)}
+                title="Estás viendo la web como un cliente. Clic para volver a la vista de administrador."
+                className="me-1 flex items-center gap-1.5 rounded-full border border-primary/50 bg-brand-muted px-2.5 py-1 text-xs text-primary focus-ring"
+              >
+                <EyeIcon className="size-3.5" />
+                Vista de cliente
+                <XIcon className="size-3" />
+              </button>
+            )}
             <ThemeToggle variant="dropdown" />
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -730,8 +746,15 @@ export default function App() {
                 <DropdownMenuItem onClick={() => (window.location.hash = '#/admin')}>
                   <SlidersHorizontalIcon />
                   Panel de desarrollador
-                  {usuarioAdmin && <span className="ms-auto text-xs text-muted-foreground">admin</span>}
+                  {esAdminReal && <span className="ms-auto text-xs text-muted-foreground">admin</span>}
                 </DropdownMenuItem>
+                {esAdminReal && (
+                  <DropdownMenuItem onClick={() => setVerComoCliente((v) => !v)}>
+                    <EyeIcon />
+                    Ver como cliente
+                    {verComoCliente && <CheckIcon className="ms-auto size-3.5" />}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

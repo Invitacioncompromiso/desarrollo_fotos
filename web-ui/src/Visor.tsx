@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { XIcon } from 'lucide-react';
 
 /**
  * Full-screen viewer for inspecting images closely.
@@ -234,7 +235,7 @@ export default function Visor({
     const { w, h } = tamano.current;
     return (
       <div
-        className="pointer-events-none absolute z-10 overflow-hidden rounded-full border-2 border-violet-400 bg-white shadow-2xl"
+        className="pointer-events-none absolute z-10 overflow-hidden rounded-full border-2 border-primary bg-white shadow-2xl"
         style={{ width: radio * 2, height: radio * 2, left: lupa.x - radio, top: lupa.y - radio }}
       >
         <div
@@ -256,10 +257,10 @@ export default function Visor({
   const porcentaje = Math.round((natural ? t.s / escala1a1() : t.s) * 100);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Visor de imágenes" className="fixed inset-0 z-[60] flex flex-col bg-slate-950/95 text-slate-100">
+    <div role="dialog" aria-modal="true" aria-label="Visor de imágenes" className="fixed inset-0 z-60 flex flex-col bg-background/95 text-foreground">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-3 py-2 text-xs">
-        <div className="flex overflow-hidden rounded-md border border-slate-700">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
+        <div className="flex overflow-hidden rounded-md border border-border">
           {(
             [
               ['lado', 'Lado a lado'],
@@ -274,7 +275,7 @@ export default function Visor({
               onClick={() => setModo(id)}
               className={clsx(
                 'px-3 py-1.5 transition disabled:cursor-not-allowed disabled:opacity-30',
-                modo === id ? 'bg-violet-500 text-white' : 'hover:bg-slate-800',
+                modo === id ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
               )}
             >
               {nombre}
@@ -293,7 +294,7 @@ export default function Visor({
           </div>
         ) : (
           <div className="flex items-center gap-2">
-            <span className="text-slate-400">Aumento</span>
+            <span className="text-muted-foreground">Aumento</span>
             <input
               type="range"
               min={1.5}
@@ -301,20 +302,20 @@ export default function Visor({
               step={0.5}
               value={aumentoLupa}
               onChange={(event) => setAumentoLupa(Number(event.target.value))}
-              className="w-28 accent-violet-500"
+              className="w-28 accent-primary"
             />
             <span className="w-10 font-mono">×{aumentoLupa.toFixed(1)}</span>
           </div>
         )}
 
-        <span className="hidden text-slate-500 md:inline">
+        <span className="hidden text-muted-foreground md:inline">
           {modo === 'lupa'
             ? 'Mueve el ratón sobre la imagen · rueda = más/menos aumento'
             : 'Rueda o pellizco = zoom · arrastrar = mover · doble clic = acercar · Esc = cerrar'}
         </span>
 
-        <button type="button" onClick={onCerrar} className="ml-auto rounded-md border border-slate-700 px-3 py-1.5 hover:border-slate-500">
-          Cerrar ✕
+        <button type="button" onClick={onCerrar} className="ml-auto rounded-md border border-border px-3 py-1.5 hover:border-foreground/30">
+          Cerrar <XIcon className="ms-1 inline size-3.5 align-[-2px]" />
         </button>
       </div>
 
@@ -359,7 +360,7 @@ export default function Visor({
         )}
       </div>
 
-      {pie && <div className="flex flex-wrap items-center justify-center gap-2 border-t border-slate-800 px-3 py-2">{pie}</div>}
+      {pie && <div className="flex flex-wrap items-center justify-center gap-2 border-t border-border px-3 py-2">{pie}</div>}
     </div>
   );
 }
@@ -371,7 +372,7 @@ function BotonHerr({ onClick, etiqueta, children }: { onClick: () => void; etiqu
       onClick={onClick}
       title={etiqueta}
       aria-label={etiqueta}
-      className="min-w-[2rem] rounded-md border border-slate-700 px-2 py-1.5 hover:border-slate-500"
+      className="min-w-8 rounded-md border border-border px-2 py-1.5 hover:border-foreground/30"
     >
       {children}
     </button>
@@ -382,7 +383,7 @@ function Etiqueta({ lado, children }: { lado: 'izq' | 'der'; children: React.Rea
   return (
     <span
       className={clsx(
-        'pointer-events-none absolute top-2 z-20 rounded bg-slate-950/80 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-200',
+        'pointer-events-none absolute top-2 z-20 rounded-sm bg-background/80 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-foreground',
         lado === 'izq' ? 'left-2' : 'right-2',
       )}
     >
@@ -423,8 +424,8 @@ function Asa({ corte, setCorte }: { corte: number; setCorte: (valor: number) => 
       className="absolute inset-y-0 z-30 flex w-6 -translate-x-1/2 cursor-ew-resize touch-none justify-center"
       style={{ left: `${corte}%` }}
     >
-      <div className="h-full w-0.5 bg-violet-400 shadow" />
-      <div className="absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border-2 border-violet-400 bg-slate-950 text-xs text-violet-200">
+      <div className="h-full w-0.5 bg-primary shadow-sm" />
+      <div className="absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border-2 border-primary bg-background text-xs text-primary">
         ⇔
       </div>
     </div>

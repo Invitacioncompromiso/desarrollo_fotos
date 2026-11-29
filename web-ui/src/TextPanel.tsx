@@ -247,7 +247,7 @@ function TextRow({
           <input
             value={item.text}
             onChange={(event) => update({ text: event.target.value })}
-            className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
+            className="mt-1 w-full rounded-sm border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
           />
         </label>
 
@@ -256,7 +256,7 @@ function TextRow({
           <select
             value={item.fontKey ?? ''}
             onChange={(event) => update({ fontKey: event.target.value || null })}
-            className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
+            className="mt-1 w-full rounded-sm border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100"
           >
             <option value="">— elegir —</option>
             {top.length > 0 && (
@@ -335,7 +335,7 @@ function Swatch({ title, children }: { title: string; children: React.ReactNode 
   return (
     <div>
       <div className="mb-1 text-[11px] uppercase tracking-wide text-slate-500">{title}</div>
-      <div className="flex h-20 items-center justify-center rounded bg-[conic-gradient(#1e293b_90deg,transparent_90deg_180deg,#1e293b_180deg_270deg,transparent_270deg)] bg-[length:12px_12px] p-2 text-slate-600">
+      <div className="flex h-20 items-center justify-center rounded-sm bg-[conic-gradient(#1e293b_90deg,transparent_90deg_180deg,#1e293b_180deg_270deg,transparent_270deg)] bg-size-[12px_12px] p-2 text-slate-600">
         {children}
       </div>
     </div>

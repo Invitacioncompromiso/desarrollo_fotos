@@ -1,5 +1,9 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 import { openRouterPlugin } from './server/analyze';
 
@@ -24,8 +28,13 @@ function resolveBase(value: string | undefined): string {
 
 export default defineConfig(({ mode }) => ({
   base: resolveBase(process.env.BASE_PATH),
+  resolve: {
+    // `@/components/...`, as used by shadcn/ui and VibraUI components.
+    alias: { '@': path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'src') },
+  },
   plugins: [
     react(),
+    tailwindcss(),
     // The key has no VITE_ prefix, so Vite never bundles it into client code;
     // only this server-side plugin reads it.
     openRouterPlugin(() => loadEnv(mode, process.cwd(), '').OPENROUTER_API_KEY || undefined),

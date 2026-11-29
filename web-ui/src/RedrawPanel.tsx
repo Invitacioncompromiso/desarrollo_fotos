@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { CropIcon, ZoomInIcon } from 'lucide-react';
 
 import { ResultadoAnalisis, prepararImagen } from './analysis';
 import { ErrorApi, Fondo, Resolucion, Version, construirPrompt, costeEstimado, redibujar } from './redraw';
@@ -168,22 +169,22 @@ export default function RedrawPanel({
   const ampliadaVersion = listas.find((v) => v.id === ampliada);
 
   return (
-    <div className={clsx('rounded-lg border bg-slate-900/50', listo ? 'border-slate-800' : 'border-dashed border-slate-800 opacity-60')}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+    <div className={clsx('rounded-lg border bg-card', listo ? 'border-border' : 'border-dashed border-border opacity-60')}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex items-center gap-3">
           <Icono estado={elegidaVersion ? 'listo' : generando ? 'generando' : 'pendiente'} />
           <div>
             <h2 className="text-sm font-semibold">Redibujo plano con IA</h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-muted-foreground">
               {!listo && 'Disponible cuando termine el análisis (fase 1).'}
               {listo && !versiones.length && 'Seedream 5.5 redibuja el logo en colores planos usando tu análisis.'}
               {listo && generando && 'Generando versiones… (≈ 20–40 s cada una, en paralelo)'}
               {listo && !generando && versiones.length > 0 && !elegidaVersion && 'Elige la versión que mejor conserve el diseño.'}
-              {elegidaVersion && <span className="font-medium text-emerald-300">Versión elegida · lista para la siguiente fase</span>}
+              {elegidaVersion && <span className="font-medium text-success">Versión elegida · lista para la siguiente fase</span>}
             </p>
           </div>
         </div>
-        {gasto > 0 && <span className="text-xs text-slate-500">Gasto en redibujos: {usd(gasto)}</span>}
+        {gasto > 0 && <span className="text-xs text-muted-foreground">Gasto en redibujos: {usd(gasto)}</span>}
       </div>
 
       {listo && (
@@ -191,24 +192,24 @@ export default function RedrawPanel({
           {(analisis!.analisis.captura.es_foto || fuente) && (
             <div
               className={clsx(
-                'flex flex-wrap items-center justify-between gap-2 rounded border px-3 py-2 text-xs',
-                fuente ? 'border-emerald-700/60 bg-emerald-950/30 text-emerald-200' : 'border-amber-700/60 bg-amber-950/30 text-amber-200',
+                'flex flex-wrap items-center justify-between gap-2 rounded-sm border px-3 py-2 text-xs',
+                fuente ? 'border-success/40 bg-success-muted text-success' : 'border-warning/40 bg-warning-muted text-warning',
               )}
             >
               <span>
                 {fuente
-                  ? '✓ Se enviará la foto enderezada (vista de frente).'
-                  : `📷 Es una foto de móvil (perspectiva ${analisis!.analisis.captura.perspectiva}). Enderézala antes de redibujar para que la IA no tenga que adivinar el ángulo.`}
+                  ? 'Se enviará la foto enderezada (vista de frente).'
+                  : `Es una foto de móvil (perspectiva ${analisis!.analisis.captura.perspectiva}). Enderézala antes de redibujar para que la IA no tenga que adivinar el ángulo.`}
               </span>
               <button type="button" onClick={onEnderezar} className="rounded-md border border-current px-2.5 py-1 font-semibold">
-                📐 {fuente ? 'Ajustar enderezado' : 'Enderezar foto'}
+                <CropIcon className="me-1 inline size-3.5 align-[-2px]" />{fuente ? 'Ajustar enderezado' : 'Enderezar foto'}
               </button>
             </div>
           )}
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-400">Modo</span>
-            <div className="flex overflow-hidden rounded-md border border-slate-700">
+            <span className="text-muted-foreground">Modo</span>
+            <div className="flex overflow-hidden rounded-md border border-border">
               {(
                 [
                   [false, 'Fiel', 'Copia exacta del diseño; las indicaciones solo ajustan detalles'],
@@ -220,31 +221,31 @@ export default function RedrawPanel({
                   type="button"
                   title={ayuda}
                   onClick={() => setCreativo(valor)}
-                  className={clsx('px-3 py-1.5', creativo === valor ? 'bg-violet-500 text-white' : 'hover:bg-slate-800')}
+                  className={clsx('px-3 py-1.5', creativo === valor ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
                 >
                   {nombre}
                 </button>
               ))}
             </div>
-            <span className="text-slate-500">
+            <span className="text-muted-foreground">
               {creativo
                 ? 'Tus indicaciones tienen prioridad (añadir textos, elementos, colores…).'
                 : 'Copia exacta del diseño original.'}
             </span>
           </div>
 
-          <label className="block text-xs text-slate-400">
+          <label className="block text-xs text-muted-foreground">
             {creativo ? 'Cambios que quieres (obligatorio en modo creativo)' : 'Indicaciones extra (opcional)'}
             <input
               value={extra}
               onChange={(event) => setExtra(event.target.value)}
               placeholder="Ej.: la cara del sol más simple, más hojas en el laurel, letras más gruesas…"
-              className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 placeholder:text-slate-600"
+              className="mt-1 w-full rounded-sm border border-border bg-card px-2 py-1.5 text-sm text-foreground placeholder:text-faint-foreground"
             />
           </label>
 
           <div>
-            <button type="button" onClick={() => setVerPrompt((v) => !v)} className="text-xs text-violet-300 hover:underline">
+            <button type="button" onClick={() => setVerPrompt((v) => !v)} className="text-xs text-primary hover:underline">
               {verPrompt ? 'Ocultar' : 'Ver / editar'} la instrucción completa que se envía a la IA
             </button>
             {verPrompt && (
@@ -256,10 +257,10 @@ export default function RedrawPanel({
                     setPrompt(event.target.value);
                     setEditado(true);
                   }}
-                  className="w-full rounded border border-slate-700 bg-slate-950 p-2 font-mono text-[11px] leading-relaxed text-slate-300"
+                  className="w-full rounded-sm border border-border bg-background p-2 font-mono text-[11px] leading-relaxed text-foreground/90"
                 />
                 {editado && (
-                  <button type="button" onClick={() => setEditado(false)} className="text-xs text-slate-400 hover:text-slate-200">
+                  <button type="button" onClick={() => setEditado(false)} className="text-xs text-muted-foreground hover:text-foreground">
                     Restablecer desde el análisis
                   </button>
                 )}
@@ -269,7 +270,7 @@ export default function RedrawPanel({
 
           <div className="flex flex-wrap items-end gap-3">
             <Campo etiqueta="Versiones">
-              <select value={cantidad} onChange={(event) => setCantidad(Number(event.target.value))} className="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs">
+              <select value={cantidad} onChange={(event) => setCantidad(Number(event.target.value))} className="rounded-sm border border-border bg-card px-2 py-1.5 text-xs">
                 {[1, 2, 3, 4].map((n) => (
                   <option key={n} value={n}>
                     {n}
@@ -278,14 +279,14 @@ export default function RedrawPanel({
               </select>
             </Campo>
             <Campo etiqueta="Resolución">
-              <select value={resolucion} onChange={(event) => setResolucion(event.target.value as Resolucion)} className="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs">
+              <select value={resolucion} onChange={(event) => setResolucion(event.target.value as Resolucion)} className="rounded-sm border border-border bg-card px-2 py-1.5 text-xs">
                 <option value="2K">2K (recomendado para vectorizar)</option>
                 <option value="1.5K">1.5K</option>
                 <option value="1K">1K (más barato)</option>
               </select>
             </Campo>
             <Campo etiqueta="Fondo">
-              <select value={fondo} onChange={(event) => setFondo(event.target.value as Fondo)} className="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs">
+              <select value={fondo} onChange={(event) => setFondo(event.target.value as Fondo)} className="rounded-sm border border-border bg-card px-2 py-1.5 text-xs">
                 <option value="blanco">Blanco</option>
                 <option value="transparente">Transparente</option>
               </select>
@@ -294,7 +295,7 @@ export default function RedrawPanel({
               type="button"
               disabled={generando || !prompt.trim()}
               onClick={() => generar(cantidad)}
-              className="rounded-md bg-violet-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+              className="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
             >
               {versiones.length ? `Generar ${cantidad} más` : `Redibujar ${cantidad} ${cantidad === 1 ? 'versión' : 'versiones'}`} (≈ {usd(costeEstimado(resolucion, cantidad))})
             </button>
@@ -307,13 +308,13 @@ export default function RedrawPanel({
                   enCurso.current = 0;
                   setVersiones((lista) => lista.filter((v) => v.estado !== 'generando' && v.estado !== 'en-cola'));
                 }}
-                className="rounded-md border border-slate-700 px-3 py-2 text-xs hover:border-slate-500"
+                className="rounded-md border border-border px-3 py-2 text-xs hover:border-foreground/30"
               >
                 Cancelar
               </button>
             )}
           </div>
-          <p className="text-[11px] text-slate-600">
+          <p className="text-[11px] text-faint-foreground">
             La imagen y la instrucción se envían a OpenRouter (Seedream 5.5). Una generación fallida no se cobra.
           </p>
 
@@ -324,27 +325,27 @@ export default function RedrawPanel({
                   key={v.id}
                   className={clsx(
                     'overflow-hidden rounded-lg border',
-                    v.id === elegida ? 'border-emerald-500 ring-2 ring-emerald-500/40' : 'border-slate-800',
+                    v.id === elegida ? 'border-success ring-2 ring-success/40' : 'border-border',
                   )}
                 >
-                  <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5 text-xs text-slate-400">
+                  <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
                     <span>
                       Versión {i + 1}
-                      {v.id === elegida && <span className="ml-2 text-emerald-300">✓ Elegida</span>}
+                      {v.id === elegida && <span className="ml-2 text-success">✓ Elegida</span>}
                     </span>
                     {v.estado === 'lista' && v.ms !== undefined && (
-                      <span className="text-slate-600">
+                      <span className="text-faint-foreground">
                         {(v.ms / 1000).toFixed(0)} s{v.costeUsd ? ` · ${usd(v.costeUsd)}` : ''}
                       </span>
                     )}
                   </div>
-                  <div className="flex aspect-square items-center justify-center bg-[conic-gradient(#1e293b_90deg,transparent_90deg_180deg,#1e293b_180deg_270deg,transparent_270deg)] bg-[length:16px_16px] p-2">
-                    {v.estado === 'generando' && <span className="h-8 w-8 animate-spin rounded-full border-2 border-violet-500 border-t-transparent" />}
-                    {v.estado === 'en-cola' && <span className="text-xs text-slate-500">En cola… (se generan de {SIMULTANEAS} en {SIMULTANEAS})</span>}
+                  <div className="flex aspect-square items-center justify-center bg-damero p-2">
+                    {v.estado === 'generando' && <span className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />}
+                    {v.estado === 'en-cola' && <span className="text-xs text-muted-foreground">En cola… (se generan de {SIMULTANEAS} en {SIMULTANEAS})</span>}
                     {v.estado === 'error' && (
                       <div className="max-w-xs px-4 text-center">
-                        <p className="text-xs text-rose-300">{v.error}</p>
-                        {v.codigo && <p className="mt-1 font-mono text-[10px] text-slate-600">{v.codigo}</p>}
+                        <p className="text-xs text-danger">{v.error}</p>
+                        {v.codigo && <p className="mt-1 font-mono text-[10px] text-faint-foreground">{v.codigo}</p>}
                         <button
                           type="button"
                           onClick={() => reintentar(v.id)}
@@ -353,7 +354,7 @@ export default function RedrawPanel({
                               ? 'Volver a pedir esta versión con la misma instrucción'
                               : 'Volver a pedirla. Ojo: si el error no fue de conexión, puede repetirse'
                           }
-                          className="mt-3 rounded-md bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-400"
+                          className="mt-3 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
                         >
                           ↻ Reintentar (≈ {usd(costeEstimado(pedidos.current.get(v.id)?.resolucion ?? resolucion, 1))})
                         </button>
@@ -365,23 +366,23 @@ export default function RedrawPanel({
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-2 border-t border-slate-800 px-3 py-2 text-xs">
+                  <div className="flex flex-wrap gap-2 border-t border-border px-3 py-2 text-xs">
                     {v.estado === 'lista' && (
                       <>
                         <button
                           type="button"
                           onClick={() => setElegida(v.id === elegida ? null : v.id)}
                           className={clsx(
-                            'rounded px-2.5 py-1 font-medium',
-                            v.id === elegida ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-slate-700',
+                            'rounded-sm px-2.5 py-1 font-medium',
+                            v.id === elegida ? 'bg-success text-success-foreground' : 'bg-muted text-foreground hover:bg-accent',
                           )}
                         >
                           {v.id === elegida ? '✓ Elegida' : 'Elegir esta'}
                         </button>
-                        <button type="button" onClick={() => setAmpliada(v.id)} className="text-slate-400 hover:text-slate-200">
-                          🔍 Comparar
+                        <button type="button" onClick={() => setAmpliada(v.id)} className="text-muted-foreground hover:text-foreground">
+                          <ZoomInIcon className="me-1 inline size-3.5 align-[-2px]" />Comparar
                         </button>
-                        <button type="button" onClick={() => descargar(v)} className="text-slate-400 hover:text-slate-200">
+                        <button type="button" onClick={() => descargar(v)} className="text-muted-foreground hover:text-foreground">
                           Descargar PNG
                         </button>
                       </>
@@ -393,7 +394,7 @@ export default function RedrawPanel({
                           setVersiones((lista) => lista.filter((x) => x.id !== v.id));
                           if (v.id === elegida) setElegida(null);
                         }}
-                        className="ml-auto text-slate-600 hover:text-rose-300"
+                        className="ml-auto text-faint-foreground hover:text-danger"
                       >
                         Quitar
                       </button>
@@ -424,7 +425,7 @@ export default function RedrawPanel({
                   onClick={() => setAmpliada(v.id)}
                   className={clsx(
                     'rounded-md border px-3 py-1.5 text-xs',
-                    v.id === ampliada ? 'border-violet-400 bg-violet-500/20 text-violet-100' : 'border-slate-700 hover:border-slate-500',
+                    v.id === ampliada ? 'border-primary bg-primary/20 text-primary' : 'border-border hover:border-foreground/30',
                   )}
                 >
                   Versión {versiones.indexOf(v) + 1}
@@ -439,7 +440,7 @@ export default function RedrawPanel({
                 }}
                 className={clsx(
                   'ml-2 rounded-md px-4 py-1.5 text-xs font-semibold',
-                  ampliadaVersion.id === elegida ? 'bg-emerald-500/30 text-emerald-200' : 'bg-emerald-500 text-slate-950',
+                  ampliadaVersion.id === elegida ? 'bg-success/30 text-success' : 'bg-success text-success-foreground',
                 )}
               >
                 {ampliadaVersion.id === elegida ? '✓ Elegida' : 'Elegir esta versión'}
@@ -454,7 +455,7 @@ export default function RedrawPanel({
 
 function Campo({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
   return (
-    <label className="block text-xs text-slate-400">
+    <label className="block text-xs text-muted-foreground">
       <span className="mb-1 block">{etiqueta}</span>
       {children}
     </label>
@@ -464,13 +465,13 @@ function Campo({ etiqueta, children }: { etiqueta: string; children: React.React
 function Icono({ estado }: { estado: 'listo' | 'generando' | 'pendiente' }) {
   if (estado === 'listo') {
     return (
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-slate-950">
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-success text-success-foreground">
         <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
           <path d="M4.5 10.5l3.5 3.5 7.5-8" />
         </svg>
       </span>
     );
   }
-  if (estado === 'generando') return <span className="h-8 w-8 animate-spin rounded-full border-2 border-violet-500 border-t-transparent" />;
-  return <span className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-700 text-[10px] text-slate-500">2</span>;
+  if (estado === 'generando') return <span className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />;
+  return <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-[10px] text-muted-foreground">2</span>;
 }

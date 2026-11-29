@@ -1,5 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { CropIcon } from 'lucide-react';
 
 import type { Captura } from './analysis';
 import { Cuadrilatero, enderezar, esValido, tamanoSalida } from './perspectiva';
@@ -145,17 +146,17 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
   const activo = arrastrando !== null ? esquinas[arrastrando] : null;
 
   return (
-    <div aria-label="Enderezar foto" className="flex h-full min-h-0 flex-col bg-slate-950 text-slate-100">
-      <header className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-3 py-2 text-xs">
-        <h2 className="text-sm font-semibold">📐 Enderezar foto</h2>
+    <div aria-label="Enderezar foto" className="flex h-full min-h-0 flex-col bg-background text-foreground">
+      <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
+        <h2 className="text-sm font-semibold"><CropIcon className="me-1.5 inline size-4 align-[-3px]" />Enderezar foto</h2>
         {captura?.es_foto && (
-          <span className="text-slate-400">
+          <span className="text-muted-foreground">
             Foto de móvil · perspectiva {captura.perspectiva} · superficie {captura.superficie}
             {captura.simetrico && ' · diseño simétrico'}
           </span>
         )}
         {previo && (
-          <button type="button" onClick={onQuitar} className="ml-auto rounded-md border border-slate-700 px-3 py-1.5 hover:border-rose-500">
+          <button type="button" onClick={onQuitar} className="ml-auto rounded-md border border-border px-3 py-1.5 hover:border-danger">
             Quitar el enderezado (usar la foto tal cual)
           </button>
         )}
@@ -164,11 +165,11 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
       <div className="grid min-h-0 flex-1 gap-3 overflow-auto p-3 lg:grid-cols-[1fr_minmax(300px,40%)]">
         {/* Photo with the four draggable corners */}
         <section className="flex min-h-0 flex-col">
-          <p className="mb-2 text-xs text-slate-400">
+          <p className="mb-2 text-xs text-muted-foreground">
             Arrastra los 4 puntos a las esquinas del logo (o del cartel/papel donde está). Si el logo no tiene esquinas, enmárcalo con un
             rectángulo que, visto de frente, sea recto.
           </p>
-          <div className="flex min-h-0 flex-1 items-center justify-center rounded-lg bg-slate-900 p-2">
+          <div className="flex min-h-0 flex-1 items-center justify-center rounded-lg bg-card p-2">
             <div
               ref={zona}
               className="relative touch-none select-none"
@@ -198,8 +199,8 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
                     setEsquinas((q) => q.map((pt, j) => (j === i ? { x: pt.x + d[0], y: pt.y + d[1] } : pt)) as Cuadrilatero);
                   }}
                   className={clsx(
-                    'absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move items-center justify-center rounded-full border-2 bg-slate-950/70 text-[10px] font-bold',
-                    arrastrando === i ? 'border-emerald-400 text-emerald-300' : 'border-violet-400 text-violet-200',
+                    'absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move items-center justify-center rounded-full border-2 bg-background/70 text-[10px] font-bold',
+                    arrastrando === i ? 'border-success text-success' : 'border-primary text-primary',
                   )}
                   style={{ left: `${p.x / 10}%`, top: `${p.y / 10}%` }}
                 >
@@ -209,7 +210,7 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
               {/* Loupe while dragging: corners need pixel precision on a phone photo. */}
               {activo && natural && (
                 <div
-                  className="pointer-events-none absolute z-10 h-32 w-32 overflow-hidden rounded-full border-2 border-emerald-400 shadow-2xl"
+                  className="pointer-events-none absolute z-10 h-32 w-32 overflow-hidden rounded-full border-2 border-success shadow-2xl"
                   style={{
                     left: `calc(${activo.x / 10}% ${activo.x > 700 ? '- 9rem' : '+ 1.5rem'})`,
                     top: `calc(${activo.y / 10}% ${activo.y > 700 ? '- 9rem' : '+ 1.5rem'})`,
@@ -219,35 +220,35 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
                     backgroundPosition: `${64 - ((activo.x / 1000) * (zona.current?.clientWidth ?? 0) * 4)}px ${64 - ((activo.y / 1000) * (zona.current?.clientHeight ?? 0) * 4)}px`,
                   }}
                 >
-                  <span className="absolute left-1/2 top-0 h-full w-px bg-emerald-400/70" />
-                  <span className="absolute left-0 top-1/2 h-px w-full bg-emerald-400/70" />
+                  <span className="absolute left-1/2 top-0 h-full w-px bg-success/70" />
+                  <span className="absolute left-0 top-1/2 h-px w-full bg-success/70" />
                 </div>
               )}
             </div>
           </div>
           <div className="mt-2 flex flex-wrap gap-3 text-xs">
-            <button type="button" onClick={() => setEsquinas(sugeridas)} className="text-violet-300 hover:underline">
+            <button type="button" onClick={() => setEsquinas(sugeridas)} className="text-primary hover:underline">
               ↺ Esquinas sugeridas por la IA
             </button>
             <button
               type="button"
               onClick={() => setEsquinas([{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 1000 }])}
-              className="text-slate-400 hover:underline"
+              className="text-muted-foreground hover:underline"
             >
               Toda la imagen
             </button>
-            <span className="text-slate-600">Con el teclado: Tab a un punto y flechas (Mayús = más rápido).</span>
+            <span className="text-faint-foreground">Con el teclado: Tab a un punto y flechas (Mayús = más rápido).</span>
           </div>
         </section>
 
         {/* Live result */}
         <section className="flex min-h-0 flex-col">
-          <p className="mb-2 text-xs text-slate-400">Resultado (vista previa)</p>
+          <p className="mb-2 text-xs text-muted-foreground">Resultado (vista previa)</p>
           <div className="flex min-h-[200px] flex-1 items-center justify-center rounded-lg bg-white p-2">
             {valido ? (
               <canvas ref={preview} className="max-h-[60vh] max-w-full" />
             ) : (
-              <p className="px-6 text-center text-sm text-rose-600">
+              <p className="px-6 text-center text-sm text-danger">
                 Las esquinas se cruzan. Colócalas en orden: 1 arriba-izquierda, 2 arriba-derecha, 3 abajo-derecha, 4 abajo-izquierda.
               </p>
             )}
@@ -255,18 +256,18 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
           <label className="mt-3 block text-xs">
             <span className="flex justify-between">
               <span>Margen alrededor</span>
-              <span className="font-mono text-slate-400">{Math.round(margen * 100)}%</span>
+              <span className="font-mono text-muted-foreground">{Math.round(margen * 100)}%</span>
             </span>
-            <input type="range" min={0} max={0.25} step={0.01} value={margen} onChange={(e) => setMargen(Number(e.target.value))} className="w-full accent-violet-500" />
-            <span className="text-slate-500">Amplía el resultado más allá de las esquinas para no cortar el logo.</span>
+            <input type="range" min={0} max={0.25} step={0.01} value={margen} onChange={(e) => setMargen(Number(e.target.value))} className="w-full accent-primary" />
+            <span className="text-muted-foreground">Amplía el resultado más allá de las esquinas para no cortar el logo.</span>
           </label>
           {captura && (captura.superficie === 'tela' || captura.superficie === 'curva') && (
-            <p className="mt-3 rounded border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+            <p className="mt-3 rounded-sm border border-warning/40 bg-warning-muted px-3 py-2 text-xs text-warning">
               La superficie es {captura.superficie === 'tela' ? 'tela' : 'curva'}: enderezar corrige el ángulo, pero no las
               {captura.superficie === 'tela' ? ' arrugas' : ' curvas'}. El redibujo con IA se encargará del resto; genera 3–4 versiones.
             </p>
           )}
-          {error && <p className="mt-3 text-xs text-rose-300">{error}</p>}
+          {error && <p className="mt-3 text-xs text-danger">{error}</p>}
         </section>
       </div>
     </div>

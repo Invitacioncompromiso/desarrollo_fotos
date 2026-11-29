@@ -1,5 +1,39 @@
 import React, { ChangeEvent, DragEvent, useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CameraIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CloudIcon,
+  FocusIcon,
+  FolderOpenIcon,
+  ImageUpIcon,
+  LightbulbIcon,
+  Loader2Icon,
+  PlusIcon,
+  ShirtIcon,
+  SlidersHorizontalIcon,
+  SmartphoneIcon,
+  UserIcon,
+  XIcon,
+  ZoomInIcon,
+} from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Stepper } from '@/components/ui/stepper';
+import { ThemeToggle } from '@/components/ui/theme-toggle';
 
 import type { VectorizeReport, VectorizeRequest, VectorizeResponse } from './vectorizer.worker';
 import type { Raster } from './imageTools';
@@ -589,7 +623,7 @@ export default function App() {
     case 'vectorizar':
       atras = entrada?.origen === 'limpia' ? 'limpiar' : entrada?.origen === 'redibujo' ? 'redibujar' : 'analizar';
       pista = busy ? 'Vectorizando…' : report ? `${report.nodes.toLocaleString()} nodos · precisión ${report.accuracy.toFixed(4)}` : '';
-      principal = { etiqueta: descargado ? '✓ Descargar SVG otra vez' : 'Descargar SVG', onClick: descargar, disabled: !report };
+      principal = { etiqueta: descargado ? 'Descargar SVG otra vez' : 'Descargar SVG', onClick: descargar, disabled: !report };
       break;
   }
 
@@ -598,87 +632,137 @@ export default function App() {
   const seccion = (id: Paso, extra = '') => clsx('absolute inset-0', paso === id ? extra : 'hidden');
 
   return (
-    <div className="flex h-[100dvh] flex-col bg-slate-950 text-slate-100">
-      {/* ---------------------------------------------- top: brand + steps */}
-      <header className="border-b border-slate-800 px-3 py-2 sm:px-5">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <div className="flex min-w-0 items-center gap-3">
-            <h1 className="text-base font-semibold tracking-tight">Vectorizador de logos</h1>
-            {file && (
-              <span className="flex min-w-0 items-center gap-2 text-xs text-slate-400">
-                <span className="max-w-[14rem] truncate" title={file.name}>
-                  {file.name}
-                </span>
-                <span
-                  className={clsx(
-                    'shrink-0 rounded px-1.5 py-0.5',
-                    guardado === 'guardado' && 'bg-emerald-500/10 text-emerald-300',
-                    guardado === 'guardando' && 'text-slate-400',
-                    guardado === 'error' && 'bg-rose-500/15 text-rose-300',
-                  )}
-                  title="Todo se guarda automáticamente en este navegador; lo pagado, además, en el disco (web-ui/datos)."
-                >
-                  {guardado === 'guardando' ? 'Guardando…' : guardado === 'error' ? '⚠ No se pudo guardar' : guardado === 'guardado' ? 'Guardado ✓' : ''}
-                </span>
-              </span>
-            )}
-          </div>
-          <ol className="flex flex-wrap items-center gap-1 text-xs" aria-label="Pasos">
-            {PASOS.map((p, i) => {
-              const actual = paso === p.id;
-              const puede = disponible(p.id) && !actual;
-              const noNecesario = p.id === 'enderezar' && listo && !fotoEnAngulo && !enderezada;
-              return (
-                <li key={p.id} className="flex items-center gap-1">
-                  {i > 0 && <span className="text-slate-700">—</span>}
-                  <button
-                    type="button"
-                    disabled={!puede}
-                    onClick={() => irA(p.id)}
-                    aria-current={actual ? 'step' : undefined}
-                    title={noNecesario ? 'No necesario: la imagen no es una foto en ángulo (puedes abrirlo igualmente)' : undefined}
-                    className={clsx(
-                      'flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition',
-                      actual && 'border-violet-400 bg-violet-500/20 font-semibold text-violet-100',
-                      !actual && hecho(p.id) && 'border-emerald-700/70 text-emerald-300 hover:bg-emerald-500/10',
-                      !actual && !hecho(p.id) && puede && 'border-slate-700 text-slate-300 hover:border-slate-500',
-                      !actual && !puede && 'cursor-not-allowed border-slate-800 text-slate-600',
-                      noNecesario && !actual && 'border-dashed',
-                    )}
-                  >
-                    <span
-                      className={clsx(
-                        'flex h-4 w-4 items-center justify-center rounded-full text-[10px]',
-                        actual ? 'bg-violet-400 text-slate-950' : hecho(p.id) ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800',
-                      )}
-                    >
-                      {hecho(p.id) && !actual ? '✓' : i + 1}
+    <div className="flex h-dvh flex-col bg-background text-foreground">
+      {/* ---------------------------------------------- top bar */}
+      <header className="border-b border-border bg-card">
+        <div className="flex h-14 items-center gap-2 px-3 sm:gap-4 sm:px-5">
+          {/* Brand (neutral placeholder until the product has its own name and logo) */}
+          <button type="button" onClick={() => irA('subir')} className="flex shrink-0 items-center gap-2.5 rounded-md focus-ring" title="Inicio">
+            <MarcaApp />
+            <span className="hidden flex-col leading-none sm:flex">
+              <span className="text-sm font-semibold tracking-tight">Vectorizador</span>
+              <span className="mt-0.5 text-[11px] text-muted-foreground">Logos a vector, listos para imprimir</span>
+            </span>
+          </button>
+
+          <div className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
+
+          {/* Current project: switch between projects without going back to step 1 */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button variant="ghost" size="sm" className="min-w-0 max-w-[16rem] gap-2 px-2">
+                  <FolderOpenIcon className="text-muted-foreground" />
+                  <span className="truncate">{file ? file.name : 'Sin proyecto'}</span>
+                  <ChevronDownIcon className="text-muted-foreground" />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="start" className="w-72">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Proyectos recientes</DropdownMenuLabel>
+                {proyectos.length === 0 && <DropdownMenuItem disabled>Aún no hay proyectos</DropdownMenuItem>}
+                {proyectos.slice(0, 6).map((p) => (
+                  <DropdownMenuItem key={p.id} disabled={p.id === proyectoId} onClick={() => void abrirProyecto(p.id)}>
+                    <span className="size-7 shrink-0 overflow-hidden rounded-sm border border-border bg-white">
+                      {p.miniatura && <img src={p.miniatura} alt="" className="size-full object-contain" />}
                     </span>
-                    {p.nombre}
-                    {noNecesario && <span className="text-[10px] font-normal text-slate-500">(no necesario)</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{p.nombre}</span>
+                      <span className="block text-xs text-muted-foreground">{fechaRelativa(p.actualizado)}</span>
+                    </span>
+                    {p.id === proyectoId && <CheckIcon className="size-3.5" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => irA('subir')}>
+                <PlusIcon />
+                Nuevo proyecto
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {file && <EstadoGuardado estado={guardado} />}
+
+          <div className="ms-auto flex items-center gap-1">
+            <Button variant="ghost" size="icon" aria-label="Cómo fotografiar un logo" title="Cómo fotografiar un logo" onClick={() => setGuiaAbierta(true)}>
+              <CameraIcon />
+            </Button>
+            <ThemeToggle variant="dropdown" />
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="ghost" size="icon" aria-label="Menú de usuario" className="rounded-full">
+                    <span className="flex size-7 items-center justify-center rounded-full bg-brand-muted text-xs font-semibold text-primary">
+                      <UserIcon className="size-4" />
+                    </span>
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Mi cuenta</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => irA('subir')}>
+                    <FolderOpenIcon />
+                    Mis proyectos
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setGuiaAbierta(true)}>
+                    <CameraIcon />
+                    Guía para fotografiar logos
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                {/* Comes with phase 2 (admin account) */}
+                <DropdownMenuItem disabled>
+                  <SlidersHorizontalIcon />
+                  Panel de desarrollador
+                  <span className="ms-auto text-xs text-muted-foreground">pronto</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        {/* The wizard's steps, on their own strip */}
+        <div className="border-t border-border px-3 py-3 sm:px-5">
+          <Stepper
+            className="mx-auto max-w-5xl"
+            size="sm"
+            steps={PASOS.map((p) => ({
+              id: p.id,
+              title: p.nombre,
+              optional: p.id === 'enderezar' && !(listo && fotoEnAngulo),
+            }))}
+            activeStep={PASOS.findIndex((p) => p.id === paso)}
+            completedSteps={PASOS.map((p, i) => (hecho(p.id) || (disponible(p.id) && PASOS.findIndex((q) => q.id === paso) > i) ? i : -1)).filter(
+              (i) => i >= 0,
+            )}
+            clickable="completed"
+            onStepClick={(i) => {
+              if (disponible(PASOS[i].id)) irA(PASOS[i].id);
+            }}
+          />
         </div>
       </header>
 
       {error && (
-        <div className="flex items-start gap-3 border-b border-rose-900 bg-rose-950/60 px-4 py-2 text-sm text-rose-200">
+        <div role="alert" className="flex items-center gap-3 border-b border-danger/30 bg-danger-muted px-4 py-2 text-sm text-danger">
+          <AlertTriangleIcon className="size-4 shrink-0" />
           <span className="flex-1">{error}</span>
-          <button type="button" onClick={() => setError(null)} className="text-rose-300 hover:text-white" aria-label="Cerrar aviso">
-            ✕
-          </button>
+          <Button variant="ghost" size="icon-sm" onClick={() => setError(null)} aria-label="Cerrar aviso">
+            <XIcon />
+          </Button>
         </div>
       )}
 
       {aviso && (
-        <div className="flex items-start gap-3 border-b border-emerald-900 bg-emerald-950/50 px-4 py-2 text-sm text-emerald-200">
-          <span className="flex-1">✓ {aviso}</span>
-          <button type="button" onClick={() => setAviso(null)} className="text-emerald-300 hover:text-white" aria-label="Cerrar aviso">
-            ✕
-          </button>
+        <div role="status" className="flex items-center gap-3 border-b border-success/30 bg-success-muted px-4 py-2 text-sm text-success">
+          <CheckIcon className="size-4 shrink-0" />
+          <span className="flex-1">{aviso}</span>
+          <Button variant="ghost" size="icon-sm" onClick={() => setAviso(null)} aria-label="Cerrar aviso">
+            <XIcon />
+          </Button>
         </div>
       )}
 
@@ -688,7 +772,7 @@ export default function App() {
         <section className={seccion('subir', 'overflow-auto')}>
           <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-4 py-8">
             <h2 className="mb-1 text-2xl font-semibold">Sube tu imagen</h2>
-            <p className="mb-6 text-sm text-slate-400">Un logo, un icono o una foto de móvil. Después la IA la analizará.</p>
+            <p className="mb-6 text-sm text-muted-foreground">Un logo, un icono o una foto de móvil. Después la IA la analizará.</p>
             <label
               onDragOver={(event) => {
                 event.preventDefault();
@@ -698,36 +782,41 @@ export default function App() {
               onDrop={onDrop}
               className={clsx(
                 'flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition',
-                dragging ? 'border-violet-400 bg-violet-400/10' : 'border-slate-700 hover:border-slate-500',
+                dragging ? 'border-primary bg-primary/10' : 'border-border hover:border-foreground/30',
                 sourceUrl ? 'min-h-[260px]' : 'min-h-[320px]',
               )}
             >
               <input type="file" accept="image/*" className="hidden" onChange={onFileInput} />
               {sourceUrl ? (
                 <>
-                  <img src={sourceUrl} alt="Imagen subida" className="max-h-[300px] max-w-full rounded object-contain" />
+                  <img src={sourceUrl} alt="Imagen subida" className="max-h-[300px] max-w-full rounded-sm object-contain" />
                   <span className="mt-3 text-sm font-medium">{file?.name}</span>
-                  <span className="mt-1 text-xs text-violet-300">Haz clic o arrastra otra para cambiarla</span>
+                  <span className="mt-1 text-xs text-primary">Haz clic o arrastra otra para cambiarla</span>
                 </>
               ) : (
                 <>
-                  <span className="text-4xl" aria-hidden="true">
-                    🖼️
+                  <span className="flex size-14 items-center justify-center rounded-full bg-brand-muted text-primary" aria-hidden="true">
+                    <ImageUpIcon className="size-7" />
                   </span>
-                  <span className="mt-3 text-base font-medium">Arrastra aquí tu logo o foto</span>
-                  <span className="mt-1 text-sm text-slate-400">o haz clic para elegirla</span>
-                  <span className="mt-3 text-xs text-slate-500">PNG, JPG, WebP… cualquier formato que lea tu navegador</span>
+                  <span className="mt-4 text-base font-medium">Arrastra aquí tu logo o foto</span>
+                  <span className="mt-1 text-sm text-muted-foreground">o haz clic para elegirla</span>
+                  <span className="mt-3 text-xs text-muted-foreground">PNG, JPG, WebP… cualquier formato que lea tu navegador</span>
                 </>
               )}
             </label>
-            <button type="button" onClick={() => setGuiaAbierta(true)} className="mt-4 self-center text-sm text-violet-300 hover:underline">
-              📷 ¿Es una foto de móvil? Cómo hacerla bien
+            <button
+              type="button"
+              onClick={() => setGuiaAbierta(true)}
+              className="mt-4 flex items-center gap-1.5 self-center rounded-sm text-sm text-primary hover:underline focus-ring"
+            >
+              <CameraIcon className="size-4" />
+              ¿Es una foto de móvil? Cómo hacerla bien
             </button>
 
             {proyectos.length > 0 && (
               <div className="mt-10">
                 <h3 className="mb-1 text-sm font-semibold">Mis proyectos</h3>
-                <p className="mb-3 text-xs text-slate-500">
+                <p className="mb-3 text-xs text-muted-foreground">
                   Todo se guarda solo. Ábrelos para seguir donde lo dejaste; lo ya pagado no se vuelve a cobrar.
                 </p>
                 <ul className="grid gap-3 sm:grid-cols-2">
@@ -735,8 +824,8 @@ export default function App() {
                     <li
                       key={p.id}
                       className={clsx(
-                        'group flex gap-3 rounded-lg border bg-slate-900/50 p-2 transition',
-                        p.id === proyectoId ? 'border-violet-500/70' : 'border-slate-800 hover:border-slate-600',
+                        'group flex gap-3 rounded-lg border bg-card p-2 transition',
+                        p.id === proyectoId ? 'border-primary/70' : 'border-border hover:border-foreground/30',
                       )}
                     >
                       <button
@@ -746,32 +835,32 @@ export default function App() {
                         className="flex min-w-0 flex-1 gap-3 text-left disabled:cursor-default"
                         title={p.id === proyectoId ? 'Es el proyecto abierto' : 'Abrir y continuar'}
                       >
-                        <span className="h-16 w-16 shrink-0 overflow-hidden rounded bg-white">
+                        <span className="h-16 w-16 shrink-0 overflow-hidden rounded-sm bg-white">
                           {p.miniatura && <img src={p.miniatura} alt="" className="h-full w-full object-contain" />}
                         </span>
                         <span className="min-w-0">
                           <span className="block truncate text-sm font-medium">{p.nombre}</span>
-                          <span className="block text-xs text-slate-500">{fechaRelativa(p.actualizado)}</span>
+                          <span className="block text-xs text-muted-foreground">{fechaRelativa(p.actualizado)}</span>
                           <span className="mt-1 flex flex-wrap gap-1 text-[11px]">
-                            {p.analizado && <span className="rounded bg-emerald-500/10 px-1.5 text-emerald-300">Analizado</span>}
+                            {p.analizado && <span className="rounded-sm bg-success/10 px-1.5 text-success">Analizado</span>}
                             {p.redibujos > 0 && (
-                              <span className="rounded bg-violet-500/10 px-1.5 text-violet-300">
+                              <span className="rounded-sm bg-primary/10 px-1.5 text-primary">
                                 {p.redibujos} redibujo{p.redibujos === 1 ? '' : 's'}
                               </span>
                             )}
-                            {p.gastoUsd > 0 && <span className="rounded bg-slate-800 px-1.5 text-slate-400">{p.gastoUsd.toFixed(3)} $</span>}
-                            {p.id === proyectoId && <span className="rounded bg-violet-500/20 px-1.5 text-violet-200">Abierto</span>}
+                            {p.gastoUsd > 0 && <span className="rounded-sm bg-muted px-1.5 text-muted-foreground">{p.gastoUsd.toFixed(3)} $</span>}
+                            {p.id === proyectoId && <span className="rounded-sm bg-primary/20 px-1.5 text-primary">Abierto</span>}
                           </span>
                         </span>
                       </button>
                       <button
                         type="button"
                         onClick={() => void eliminarProyecto(p)}
-                        className="self-start px-1 text-slate-600 opacity-0 transition hover:text-rose-300 group-hover:opacity-100 focus:opacity-100"
+                        className="self-start px-1 text-faint-foreground opacity-0 transition hover:text-danger group-hover:opacity-100 focus:opacity-100"
                         aria-label={`Borrar el proyecto ${p.nombre}`}
                         title="Borrar de este navegador"
                       >
-                        ✕
+                        <XIcon className="size-3.5" />
                       </button>
                     </li>
                   ))}
@@ -788,7 +877,7 @@ export default function App() {
               {sourceUrl ? (
                 // Sized to the image, so the analysis' normalised boxes map onto it.
                 <div className="relative inline-block cursor-zoom-in overflow-hidden" onClick={() => setVisorAbierto(true)} title="Ampliar">
-                  <span className="pointer-events-none absolute bottom-2 right-2 z-10 rounded bg-slate-950/80 px-1.5 py-0.5 text-xs">🔍</span>
+                  <span className="pointer-events-none absolute bottom-2 right-2 z-10 rounded-sm bg-background/80 px-1.5 py-0.5 text-xs"><ZoomInIcon className="size-3.5" /></span>
                   <img src={sourceUrl} alt="Imagen a analizar" className="block max-h-[60vh] max-w-full" />
                   {analisis && resaltado && (
                     <Marca
@@ -877,7 +966,7 @@ export default function App() {
           {entrada && (
             <div className="mx-auto max-w-7xl space-y-4 p-4">
               {entrada.raster.width !== entrada.originalWidth && (
-                <p className="rounded-md border border-amber-800/60 bg-amber-950/30 px-4 py-2 text-xs text-amber-200">
+                <p className="rounded-md border border-warning/40 bg-warning-muted px-4 py-2 text-xs text-warning">
                   Reducida de {entrada.originalWidth}×{entrada.originalHeight} a {entrada.raster.width}×{entrada.raster.height}: por encima de{' '}
                   {MAX_DIMENSION}px no cabe en la memoria de WebAssembly.
                 </p>
@@ -917,7 +1006,7 @@ export default function App() {
                 </div>
               )}
 
-              <details className="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
+              <details className="rounded-lg border border-border bg-card p-4">
                 <summary className="cursor-pointer text-sm font-semibold">Ajustes avanzados del trazado</summary>
                 <div className="mt-4 grid gap-5 md:grid-cols-2">
                   <label className="block text-sm">
@@ -928,7 +1017,7 @@ export default function App() {
                         const modo = modos.find((m) => m.id === event.target.value)!;
                         setOptions((prev) => ({ ...prev, ...modo.opciones, mode: modo.id }));
                       }}
-                      className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm"
+                      className="mt-1 w-full rounded-sm border border-border bg-card px-2 py-1.5 text-sm"
                     >
                       {modos.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -978,7 +1067,7 @@ export default function App() {
                     onChange={(tolerance) => setOptions((prev) => ({ ...prev, tolerance }))}
                   />
                 </div>
-                <p className="mt-4 text-xs leading-relaxed text-slate-500">
+                <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
                   La precisión es 1 − el error medio de cobertura, medido renderizando el SVG y comparándolo con la imagen trazada. Léela
                   junto al número de nodos: cualquier vectorizador gana precisión añadiendo geometría.
                 </p>
@@ -989,34 +1078,27 @@ export default function App() {
       </main>
 
       {/* ---------------------------------------------- bottom: actions */}
-      <footer className="flex flex-wrap items-center gap-2 border-t border-slate-800 bg-slate-900/80 px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:px-5">
+      <footer className="flex flex-wrap items-center gap-2 border-t border-border bg-card px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-5">
         {atras ? (
-          <button type="button" onClick={() => irA(atras!)} className="rounded-md border border-slate-700 px-3 py-2 text-sm hover:border-slate-500">
-            ← Atrás
-          </button>
+          <Button variant="ghost" onClick={() => irA(atras!)}>
+            <ArrowLeftIcon />
+            Atrás
+          </Button>
         ) : (
           <span />
         )}
-        <p className="min-w-0 flex-1 truncate text-center text-xs text-slate-400 sm:text-sm">{pista}</p>
+        <p className="min-w-0 flex-1 truncate text-center text-xs text-muted-foreground sm:text-sm">{pista}</p>
         {secundaria && (
-          <button
-            type="button"
-            onClick={secundaria.onClick}
-            disabled={secundaria.disabled}
-            className="rounded-md border border-slate-700 px-3 py-2 text-sm hover:border-slate-500 disabled:opacity-40"
-          >
+          <Button variant="outline" onClick={secundaria.onClick} disabled={secundaria.disabled}>
             {secundaria.etiqueta}
-          </button>
+          </Button>
         )}
         {principal && (
-          <button
-            type="button"
-            onClick={principal.onClick}
-            disabled={principal.disabled}
-            className="rounded-md bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
-          >
-            {principal.etiqueta}
-          </button>
+          <Button onClick={principal.onClick} disabled={principal.disabled}>
+            {/* Labels end with "→" to mean "next step"; that becomes an icon. */}
+            {principal.etiqueta.replace(/\s*→$/, '')}
+            {principal.etiqueta.endsWith('→') && <ArrowRightIcon />}
+          </Button>
         )}
       </footer>
 
@@ -1028,6 +1110,48 @@ export default function App() {
 
 // ------------------------------------------------------------------ pieces
 
+/** Placeholder brand mark, in the accent colour, until the product has its logo. */
+function MarcaApp() {
+  return (
+    <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 18 12 5l7 13" />
+        <circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none" />
+        <circle cx="5" cy="18" r="1.6" fill="currentColor" stroke="none" />
+        <circle cx="19" cy="18" r="1.6" fill="currentColor" stroke="none" />
+      </svg>
+    </span>
+  );
+}
+
+/** Small autosave indicator: a cloud, ticked once everything is stored. */
+function EstadoGuardado({ estado }: { estado: 'guardando' | 'guardado' | 'error' | null }) {
+  if (!estado) return null;
+  const texto = estado === 'guardando' ? 'Guardando…' : estado === 'error' ? 'No se pudo guardar' : 'Guardado';
+  return (
+    <span
+      className={clsx(
+        'hidden shrink-0 items-center gap-1.5 text-xs md:flex',
+        estado === 'error' ? 'text-danger' : 'text-muted-foreground',
+      )}
+      title="Todo se guarda automáticamente en este navegador; lo pagado, además, en el disco (web-ui/datos)."
+      role="status"
+    >
+      {estado === 'guardando' ? (
+        <Loader2Icon className="size-3.5 animate-spin" />
+      ) : estado === 'error' ? (
+        <AlertTriangleIcon className="size-3.5" />
+      ) : (
+        <span className="relative">
+          <CloudIcon className="size-4" />
+          <CheckIcon className="absolute inset-0 m-auto size-2.5 translate-y-px stroke-3 text-success" />
+        </span>
+      )}
+      {texto}
+    </span>
+  );
+}
+
 /** Tips to send to clients before they photograph a logo. */
 function GuiaFotos({ onCerrar }: { onCerrar: () => void }) {
   useEffect(() => {
@@ -1035,32 +1159,32 @@ function GuiaFotos({ onCerrar }: { onCerrar: () => void }) {
     window.addEventListener('keydown', alTeclear);
     return () => window.removeEventListener('keydown', alTeclear);
   }, [onCerrar]);
-  const consejos = [
-    ['📱', 'De frente', 'Móvil paralelo al logo, sin inclinarlo. Cuanto más de frente, menos hay que enderezar.'],
-    ['🔍', 'Que ocupe la foto', 'Acércate hasta que el logo llene casi toda la pantalla. Mejor acercarse que usar el zoom.'],
-    ['💡', 'Buena luz, sin flash', 'Luz natural o uniforme. El flash crea brillos y reflejos que la IA confunde con diseño.'],
-    ['👕', 'Tela estirada', 'Si es una camiseta o gorra, estírala sobre una mesa para quitar arrugas.'],
-    ['🎯', 'Enfocada', 'Toca la pantalla sobre el logo para enfocar y espera un segundo antes de disparar.'],
+  const consejos: [React.ReactNode, string, string][] = [
+    [<SmartphoneIcon key="a" />, 'De frente', 'Móvil paralelo al logo, sin inclinarlo. Cuanto más de frente, menos hay que enderezar.'],
+    [<ZoomInIcon key="b" />, 'Que ocupe la foto', 'Acércate hasta que el logo llene casi toda la pantalla. Mejor acercarse que usar el zoom.'],
+    [<LightbulbIcon key="c" />, 'Buena luz, sin flash', 'Luz natural o uniforme. El flash crea brillos y reflejos que la IA confunde con diseño.'],
+    [<ShirtIcon key="d" />, 'Tela estirada', 'Si es una camiseta o gorra, estírala sobre una mesa para quitar arrugas.'],
+    [<FocusIcon key="e" />, 'Enfocada', 'Toca la pantalla sobre el logo para enfocar y espera un segundo antes de disparar.'],
   ];
   return (
-    <div role="dialog" aria-modal="true" aria-label="Cómo fotografiar un logo" className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-4" onClick={onCerrar}>
-      <div className="max-h-full w-full max-w-lg overflow-auto rounded-xl border border-slate-700 bg-slate-900 p-5" onClick={(event) => event.stopPropagation()}>
+    <div role="dialog" aria-modal="true" aria-label="Cómo fotografiar un logo" className="fixed inset-0 z-60 flex items-center justify-center bg-background/80 p-4" onClick={onCerrar}>
+      <div className="max-h-full w-full max-w-lg overflow-auto rounded-xl border border-border bg-card p-5" onClick={(event) => event.stopPropagation()}>
         <h2 className="text-lg font-semibold">Cómo fotografiar un logo</h2>
-        <p className="mt-1 text-sm text-slate-400">Puedes enviar estos consejos a tus clientes.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Puedes enviar estos consejos a tus clientes.</p>
         <ul className="mt-4 space-y-3">
           {consejos.map(([icono, titulo, texto]) => (
             <li key={titulo} className="flex gap-3">
-              <span className="text-2xl" aria-hidden="true">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-muted text-primary [&_svg]:size-4.5" aria-hidden="true">
                 {icono}
               </span>
               <span>
                 <span className="block text-sm font-medium">{titulo}</span>
-                <span className="block text-sm text-slate-400">{texto}</span>
+                <span className="block text-sm text-muted-foreground">{texto}</span>
               </span>
             </li>
           ))}
         </ul>
-        <button type="button" onClick={onCerrar} className="mt-5 w-full rounded-md bg-violet-500 py-2 text-sm font-semibold text-white">
+        <button type="button" onClick={onCerrar} className="mt-5 w-full rounded-md bg-primary py-2 text-sm font-semibold text-primary-foreground">
           Entendido
         </button>
       </div>
@@ -1091,7 +1215,7 @@ function Slider({
     <div>
       <div className="flex items-baseline justify-between">
         <label className="text-sm font-medium">{label}</label>
-        <span className="font-mono text-xs text-slate-400">{format(value)}</span>
+        <span className="font-mono text-xs text-muted-foreground">{format(value)}</span>
       </div>
       <input
         type="range"
@@ -1100,18 +1224,18 @@ function Slider({
         step={step}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="mt-1 w-full accent-violet-500"
+        className="mt-1 w-full accent-primary"
       />
-      <p className="mt-1 text-xs text-slate-500">{hint}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
     </div>
   );
 }
 
 function Pane({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/50">
-      <div className="border-b border-slate-800 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</div>
-      <div className="flex min-h-[260px] items-center justify-center bg-[conic-gradient(#1e293b_90deg,transparent_90deg_180deg,#1e293b_180deg_270deg,transparent_270deg)] bg-[length:16px_16px] p-3">
+    <div className="rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
+      <div className="flex min-h-[260px] items-center justify-center bg-damero p-3">
         {children}
       </div>
     </div>
@@ -1124,20 +1248,20 @@ function Marca({ caja }: { caja: Caja | undefined }) {
   const pct = (v: number) => `${Math.max(0, Math.min(100, v / 10))}%`;
   return (
     <div
-      className="pointer-events-none absolute rounded border-2 border-violet-400 bg-violet-400/15 shadow-[0_0_0_9999px_rgba(2,6,23,0.45)] transition-all"
+      className="pointer-events-none absolute rounded-sm border-2 border-primary bg-primary/15 shadow-[0_0_0_9999px_rgba(2,6,23,0.45)] transition-all"
       style={{ left: pct(caja.x0), top: pct(caja.y0), width: pct(caja.x1 - caja.x0), height: pct(caja.y1 - caja.y0) }}
     />
   );
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <span className="text-sm text-slate-600">{children}</span>;
+  return <span className="text-sm text-faint-foreground">{children}</span>;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-slate-800 bg-slate-900/50 px-3 py-2">
-      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
+    <div className="rounded-md border border-border bg-card px-3 py-2">
+      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
       <div className="mt-0.5 font-mono text-sm">{value}</div>
     </div>
   );

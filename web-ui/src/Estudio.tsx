@@ -1,5 +1,24 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
+import {
+  AlertTriangleIcon,
+  BrushIcon,
+  DownloadIcon,
+  EraserIcon,
+  EyeIcon,
+  HandIcon,
+  LockIcon,
+  LockOpenIcon,
+  PaintBucketIcon,
+  PipetteIcon,
+  Redo2Icon,
+  ScanEyeIcon,
+  Undo2Icon,
+  WandSparklesIcon,
+  XIcon,
+} from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
 
 import type { Analisis } from './analysis';
 import type { Ajustes, ColorPaleta, MensajeLimpieza, PaletaSugerida, RespuestaLimpieza } from './limpieza.worker';
@@ -77,7 +96,7 @@ const ajustesIniciales: Ajustes = { grano: 2, detalleMin: 200, fondo: 'blanco', 
 
 /** Review backdrops: only change what is behind the canvas, never the image. */
 const fondosVista = {
-  damero: 'bg-[conic-gradient(#1e293b_90deg,#0f172a_90deg_180deg,#1e293b_180deg_270deg,#0f172a_270deg)] bg-[length:20px_20px]',
+  damero: 'bg-damero',
   negro: 'bg-black',
   blanco: 'bg-white',
   magenta: 'bg-fuchsia-600',
@@ -692,13 +711,13 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
     return c ? { nombre: c.nombre, hex: c.hex } : null;
   }, [ajustes.fondo, cursor, paleta, resultado, tamano]);
 
-  const herramientas: { id: Herramienta; icono: string; nombre: string; tecla: string }[] = [
-    { id: 'mano', icono: '✋', nombre: 'Mano (mover)', tecla: 'H / Espacio' },
-    { id: 'cuentagotas', icono: '💧', nombre: 'Cuentagotas: añade el color a la paleta', tecla: 'I' },
-    { id: 'relleno', icono: '🪣', nombre: 'Relleno: cambia una zona al color elegido', tecla: 'G' },
-    { id: 'varita', icono: '🪄', nombre: 'Varita de fondo: convierte en fondo una zona de color parecido', tecla: 'W' },
-    { id: 'pincel', icono: '✏️', nombre: 'Pincel con el color elegido', tecla: 'B' },
-    { id: 'borrador', icono: '🧽', nombre: 'Borrador: pinta fondo', tecla: 'E' },
+  const herramientas: { id: Herramienta; icono: React.ReactNode; nombre: string; tecla: string }[] = [
+    { id: 'mano', icono: <HandIcon />, nombre: 'Mano (mover)', tecla: 'H / Espacio' },
+    { id: 'cuentagotas', icono: <PipetteIcon />, nombre: 'Cuentagotas: añade el color a la paleta', tecla: 'I' },
+    { id: 'relleno', icono: <PaintBucketIcon />, nombre: 'Relleno: cambia una zona al color elegido', tecla: 'G' },
+    { id: 'varita', icono: <WandSparklesIcon />, nombre: 'Varita de fondo: convierte en fondo una zona de color parecido', tecla: 'W' },
+    { id: 'pincel', icono: <BrushIcon />, nombre: 'Pincel con el color elegido', tecla: 'B' },
+    { id: 'borrador', icono: <EraserIcon />, nombre: 'Borrador: pinta fondo', tecla: 'E' },
   ];
 
   useImperativeHandle(ref, () => ({ continuar }));
@@ -709,42 +728,46 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
   const usaPincel = herramientaActiva === 'pincel' || herramientaActiva === 'borrador';
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-slate-950 text-slate-100">
+    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
       {/* ---------------------------------------------------- top bar */}
-      <header className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-3 py-2 text-xs">
+      <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
         <h2 className="mr-2 text-sm font-semibold">Estudio de limpieza</h2>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <button type="button" onClick={deshacer} disabled={!puntero.current} title="Deshacer (Ctrl+Z)" className="rounded-md border border-slate-700 px-2.5 py-1.5 disabled:opacity-30">
-            ↶
-          </button>
-          <button
-            type="button"
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <Button variant="outline" size="icon-sm" onClick={deshacer} disabled={!puntero.current} title="Deshacer (Ctrl+Z)" aria-label="Deshacer">
+            <Undo2Icon />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
             onClick={rehacer}
             disabled={puntero.current >= historial.current.length}
             title="Rehacer (Ctrl+Y)"
-            className="rounded-md border border-slate-700 px-2.5 py-1.5 disabled:opacity-30"
+            aria-label="Rehacer"
           >
-            ↷
-          </button>
-          <button
-            type="button"
+            <Redo2Icon />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onPointerDown={() => setVerAntes(true)}
             onPointerUp={() => setVerAntes(false)}
             onPointerLeave={() => setVerAntes(false)}
             title="Mantén pulsado (o la tecla A) para ver el redibujo sin limpiar"
-            className={clsx('rounded-md border px-3 py-1.5', verAntes ? 'border-amber-400 bg-amber-500/20' : 'border-slate-700 hover:border-slate-500')}
+            className={clsx(verAntes && 'border-warning bg-warning/20')}
           >
-            👁 Ver antes
-          </button>
-          <button type="button" onClick={() => void exportar()} disabled={!resultado} className="rounded-md border border-slate-700 px-3 py-1.5 hover:border-slate-500 disabled:opacity-30">
+            <EyeIcon />
+            Ver antes
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => void exportar()} disabled={!resultado}>
+            <DownloadIcon />
             Exportar PNG
-          </button>
+          </Button>
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* -------------------------------------------------- toolbar */}
-        <nav className="flex shrink-0 gap-1 border-b border-slate-800 p-1.5 md:flex-col md:border-b-0 md:border-r" aria-label="Herramientas">
+        <nav className="flex shrink-0 gap-1 border-b border-border p-1.5 md:flex-col md:border-b-0 md:border-r" aria-label="Herramientas">
           {herramientas.map((h) => (
             <button
               key={h.id}
@@ -753,17 +776,17 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
               aria-label={h.nombre}
               onClick={() => setHerramienta(h.id)}
               className={clsx(
-                'flex h-10 w-10 items-center justify-center rounded-md text-lg transition',
-                herramientaActiva === h.id ? 'bg-violet-500/30 ring-1 ring-violet-400' : 'hover:bg-slate-800',
+                'flex h-10 w-10 items-center justify-center rounded-md transition focus-ring [&_svg]:size-[18px]',
+                herramientaActiva === h.id ? 'bg-brand-muted text-primary ring-1 ring-primary/60' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
               )}
             >
               {h.icono}
             </button>
           ))}
-          <div className="mx-1 my-1 h-px w-8 bg-slate-800 md:mx-auto" />
+          <div className="mx-1 my-1 h-px w-8 bg-muted md:mx-auto" />
           <span
             title={`Color activo: ${seleccion === 'fondo' ? 'Fondo' : paleta.find((c) => c.id === seleccion)?.nombre}`}
-            className="mx-auto h-8 w-8 rounded-md border-2 border-slate-600"
+            className="mx-auto h-8 w-8 rounded-md border-2 border-foreground/30"
             style={{
               background:
                 seleccion === 'fondo'
@@ -811,26 +834,26 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
             />
           )}
           {(procesando || !resultado) && (
-            <span className="pointer-events-none absolute right-3 top-3 flex items-center gap-2 rounded bg-slate-950/80 px-2 py-1 text-xs">
-              <span className="h-3 w-3 animate-spin rounded-full border-2 border-violet-400 border-t-transparent" />
+            <span className="pointer-events-none absolute right-3 top-3 flex items-center gap-2 rounded-sm bg-background/80 px-2 py-1 text-xs">
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
               Limpiando…
             </span>
           )}
           {verAntes && (
-            <span className="pointer-events-none absolute left-3 top-3 rounded bg-amber-500/90 px-2 py-1 text-xs font-semibold text-slate-950">
+            <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-warning px-2 py-1 text-xs font-semibold text-warning-foreground">
               ANTES (redibujo sin limpiar)
             </span>
           )}
           {aislar !== null && !verAntes && (
-            <span className="pointer-events-none absolute left-3 top-3 rounded bg-violet-500/90 px-2 py-1 text-xs font-semibold">
+            <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-primary/90 px-2 py-1 text-xs font-semibold">
               Aislando: {aislar === -1 ? 'Fondo' : paleta.find((c) => c.id === aislar)?.nombre}
             </span>
           )}
-          {error && <p className="absolute bottom-3 left-3 rounded bg-rose-950/90 px-3 py-2 text-xs text-rose-200">{error}</p>}
+          {error && <p className="absolute bottom-3 left-3 rounded-sm bg-danger-muted px-3 py-2 text-xs text-danger">{error}</p>}
         </div>
 
         {/* -------------------------------------------------- side panel */}
-        <aside className="max-h-[45vh] w-full shrink-0 space-y-5 overflow-y-auto border-t border-slate-800 p-3 text-xs md:max-h-none md:w-80 md:border-l md:border-t-0">
+        <aside className="max-h-[45vh] w-full shrink-0 space-y-5 overflow-y-auto border-t border-border p-3 text-xs md:max-h-none md:w-80 md:border-l md:border-t-0">
           {herramientaActiva === 'varita' && (
             <Seccion titulo="Varita de fondo">
               <div className="flex items-center gap-2">
@@ -840,11 +863,11 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                   max={120}
                   value={toleranciaVarita}
                   onChange={(e) => setToleranciaVarita(Number(e.target.value))}
-                  className="flex-1 accent-violet-500"
+                  className="flex-1 accent-primary"
                 />
                 <span className="w-12 text-right font-mono">{toleranciaVarita}</span>
               </div>
-              <p className="mt-1 text-slate-500">
+              <p className="mt-1 text-muted-foreground">
                 Clic en un resto de fondo: toda la zona conectada de color parecido pasa a ser fondo. Más tolerancia = abarca colores más
                 distintos.
               </p>
@@ -854,18 +877,18 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
           {usaPincel && (
             <Seccion titulo="Pincel">
               <div className="flex items-center gap-2">
-                <input type="range" min={1} max={200} value={pincel} onChange={(e) => setPincel(Number(e.target.value))} className="flex-1 accent-violet-500" />
+                <input type="range" min={1} max={200} value={pincel} onChange={(e) => setPincel(Number(e.target.value))} className="flex-1 accent-primary" />
                 <span className="w-12 text-right font-mono">{pincel}px</span>
               </div>
-              <p className="mt-1 text-slate-500">Teclas [ y ] para cambiar el tamaño.</p>
+              <p className="mt-1 text-muted-foreground">Teclas [ y ] para cambiar el tamaño.</p>
             </Seccion>
           )}
 
           <Seccion
             titulo={`Paleta (${paleta.length} colores)`}
             extra={
-              <button type="button" onClick={() => setHerramienta('cuentagotas')} className="text-violet-300 hover:underline">
-                + 💧 Cuentagotas
+              <button type="button" onClick={() => setHerramienta('cuentagotas')} className="text-primary hover:underline">
+                <PipetteIcon className="inline size-3.5" /> Cuentagotas
               </button>
             }
           >
@@ -877,8 +900,8 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                     key={c.id}
                     onClick={() => setSeleccion(c.id)}
                     className={clsx(
-                      'flex cursor-pointer items-center gap-2 rounded px-1.5 py-1',
-                      seleccion === c.id ? 'bg-violet-500/15 ring-1 ring-violet-500/60' : 'hover:bg-slate-900',
+                      'flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1',
+                      seleccion === c.id ? 'bg-brand-muted ring-1 ring-primary/60' : 'hover:bg-accent',
                     )}
                   >
                     <input
@@ -893,7 +916,7 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                           `color-${c.id}`,
                         )
                       }
-                      className="h-6 w-6 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+                      className="h-6 w-6 shrink-0 cursor-pointer rounded-sm border-0 bg-transparent p-0"
                     />
                     <input
                       value={c.nombre}
@@ -905,15 +928,15 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                           `nombre-${c.id}`,
                         )
                       }
-                      className="min-w-0 flex-1 bg-transparent outline-none focus:underline"
+                      className="min-w-0 flex-1 bg-transparent outline-hidden focus:underline"
                     />
-                    <span className="w-10 text-right font-mono text-slate-500">{pct >= 0.1 ? `${pct.toFixed(1)}%` : '—'}</span>
+                    <span className="w-10 text-right font-mono text-muted-foreground">{pct >= 0.1 ? `${pct.toFixed(1)}%` : '—'}</span>
                     <BotonIcono
                       titulo={aislar === c.id ? 'Dejar de aislar' : 'Aislar: ver solo este color'}
                       activo={aislar === c.id}
                       onClick={() => setAislar(aislar === c.id ? null : c.id)}
                     >
-                      ◎
+                      <ScanEyeIcon className="size-3.5" />
                     </BotonIcono>
                     <BotonIcono
                       titulo={c.bloqueado ? 'Desbloquear' : 'Bloquear: la limpieza no elimina sus detalles pequeños'}
@@ -925,7 +948,7 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                         )
                       }
                     >
-                      {c.bloqueado ? '🔒' : '🔓'}
+                      {c.bloqueado ? <LockIcon className="size-3.5" /> : <LockOpenIcon className="size-3.5" />}
                     </BotonIcono>
                     <BotonIcono
                       titulo="Quitar: sus píxeles pasan al color más parecido"
@@ -936,7 +959,7 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                         if (aislar === c.id) setAislar(null);
                       }}
                     >
-                      ✕
+                      <XIcon className="size-3.5" />
                     </BotonIcono>
                   </li>
                 );
@@ -944,27 +967,27 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
               <li
                 onClick={() => setSeleccion('fondo')}
                 className={clsx(
-                  'flex cursor-pointer items-center gap-2 rounded px-1.5 py-1',
-                  seleccion === 'fondo' ? 'bg-violet-500/15 ring-1 ring-violet-500/60' : 'hover:bg-slate-900',
+                  'flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1',
+                  seleccion === 'fondo' ? 'bg-primary/15 ring-1 ring-primary/60' : 'hover:bg-card',
                 )}
               >
-                <span className="h-6 w-6 shrink-0 rounded" style={{ background: 'repeating-conic-gradient(#94a3b8 0 25%, #f8fafc 0 50%) 0 0 / 8px 8px' }} />
-                <span className="flex-1 text-slate-300">Fondo</span>
-                <span className="w-10 text-right font-mono text-slate-500">
+                <span className="h-6 w-6 shrink-0 rounded-sm" style={{ background: 'repeating-conic-gradient(#94a3b8 0 25%, #f8fafc 0 50%) 0 0 / 8px 8px' }} />
+                <span className="flex-1 text-foreground/90">Fondo</span>
+                <span className="w-10 text-right font-mono text-muted-foreground">
                   {resultado ? `${((resultado.conteos[paleta.length] / total) * 100).toFixed(1)}%` : '—'}
                 </span>
                 <BotonIcono titulo="Aislar el fondo" activo={aislar === -1} onClick={() => setAislar(aislar === -1 ? null : -1)}>
-                  ◎
+                  <ScanEyeIcon className="size-3.5" />
                 </BotonIcono>
               </li>
             </ul>
-            <p className="mt-2 text-slate-500">
+            <p className="mt-2 text-muted-foreground">
               Clic en un color para usarlo con el relleno o el pincel. Cambiar el muestrario recolorea todo el logo.
             </p>
-            <div className="mt-3 rounded border border-slate-800 p-2">
+            <div className="mt-3 rounded-sm border border-border p-2">
               <div className="flex justify-between">
-                <span className="text-slate-300">Separación entre colores</span>
-                <span className="font-mono text-slate-400">ΔE {separacion}</span>
+                <span className="text-foreground/90">Separación entre colores</span>
+                <span className="font-mono text-muted-foreground">ΔE {separacion}</span>
               </div>
               <input
                 type="range"
@@ -973,15 +996,15 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                 step={1}
                 value={separacion}
                 onChange={(e) => setSeparacion(Number(e.target.value))}
-                className="w-full accent-violet-500"
+                className="w-full accent-primary"
               />
-              <p className="text-slate-500">Más alto = menos colores (se fusionan los parecidos).</p>
+              <p className="text-muted-foreground">Más alto = menos colores (se fusionan los parecidos).</p>
               <button
                 type="button"
                 disabled={ajustandoPaleta}
                 onClick={() => pedirPaleta(separacion, true)}
                 title="Vuelve a calcular la paleta a partir del redibujo. Los retoques hechos con colores que desaparezcan vuelven a la limpieza automática."
-                className="mt-1 text-violet-300 hover:underline disabled:opacity-40"
+                className="mt-1 text-primary hover:underline disabled:opacity-40"
               >
                 {ajustandoPaleta ? 'Calculando…' : '↻ Recalcular paleta desde la imagen'}
               </button>
@@ -1001,7 +1024,7 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                 step={1}
                 value={ajustes.grano}
                 onChange={(e) => cambiarDocumento({ paleta, ajustes: { ...ajustes, grano: Number(e.target.value) } }, 'Quitar grano', 'grano')}
-                className="w-full accent-violet-500"
+                className="w-full accent-primary"
               />
             </Control>
             <Control
@@ -1019,7 +1042,7 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                   const v = Math.round(((Number(e.target.value) / 100) ** 2) * 2000);
                   cambiarDocumento({ paleta, ajustes: { ...ajustes, detalleMin: v } }, 'Detalle mínimo', 'detalle');
                 }}
-                className="w-full accent-violet-500"
+                className="w-full accent-primary"
               />
             </Control>
             <Control
@@ -1036,7 +1059,7 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                 onChange={(e) =>
                   cambiarDocumento({ paleta, ajustes: { ...ajustes, toleranciaFondo: Number(e.target.value) } }, 'Tolerancia del fondo', 'tolfondo')
                 }
-                className="w-full accent-violet-500"
+                className="w-full accent-primary"
               />
             </Control>
             <Control
@@ -1051,17 +1074,17 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
                 step={1}
                 value={ajustes.halo}
                 onChange={(e) => cambiarDocumento({ paleta, ajustes: { ...ajustes, halo: Number(e.target.value) } }, 'Quitar halo', 'halo')}
-                className="w-full accent-violet-500"
+                className="w-full accent-primary"
               />
             </Control>
             <div className="mt-3 flex items-center gap-4">
-              <span className="text-slate-400">Fondo</span>
+              <span className="text-muted-foreground">Fondo</span>
               {(['blanco', 'transparente'] as const).map((f) => (
                 <label key={f} className="flex items-center gap-1.5">
                   <input
                     type="radio"
                     name="fondo"
-                    className="accent-violet-500"
+                    className="accent-primary"
                     checked={ajustes.fondo === f}
                     onChange={() => cambiarDocumento({ paleta, ajustes: { ...ajustes, fondo: f } }, `Fondo ${f}`)}
                   />
@@ -1072,19 +1095,19 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
           </Seccion>
 
           {resultado && resultado.zonasPequenas > 0 && (
-            <p className="rounded border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-amber-200">
-              ⚠️ Quedan {resultado.zonasPequenas} zonas de menos de 50 px. Si son motas, sube «Detalle mínimo»; si son detalles
+            <p className="rounded-sm border border-warning/40 bg-warning-muted px-3 py-2 text-warning">
+              <AlertTriangleIcon className="me-1 inline size-3.5 align-[-2px]" /> Quedan {resultado.zonasPequenas} zonas de menos de 50 px. Si son motas, sube «Detalle mínimo»; si son detalles
               buenos, bloquea su color.
             </p>
           )}
 
           <Seccion titulo="Historial">
             {historialVisible.length === 0 ? (
-              <p className="text-slate-500">Aún no hay cambios.</p>
+              <p className="text-muted-foreground">Aún no hay cambios.</p>
             ) : (
-              <ol className="space-y-0.5 text-slate-400">
+              <ol className="space-y-0.5 text-muted-foreground">
                 {historialVisible.map((a, i) => (
-                  <li key={i} className={i === 0 ? 'text-slate-100' : undefined}>
+                  <li key={i} className={i === 0 ? 'text-foreground' : undefined}>
                     · {a.nombre}
                   </li>
                 ))}
@@ -1095,16 +1118,16 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
       </div>
 
       {/* ---------------------------------------------------- status bar */}
-      <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-800 px-3 py-1.5 font-mono text-[11px] text-slate-400">
+      <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1">
-          <button type="button" onClick={() => visor.current && zoomEn(visor.current.clientWidth / 2, visor.current.clientHeight / 2, 1 / 1.4)} className="px-1 hover:text-slate-100">
+          <button type="button" onClick={() => visor.current && zoomEn(visor.current.clientWidth / 2, visor.current.clientHeight / 2, 1 / 1.4)} className="px-1 hover:text-foreground">
             −
           </button>
           {Math.round(vista.s * 100)}%
-          <button type="button" onClick={() => visor.current && zoomEn(visor.current.clientWidth / 2, visor.current.clientHeight / 2, 1.4)} className="px-1 hover:text-slate-100">
+          <button type="button" onClick={() => visor.current && zoomEn(visor.current.clientWidth / 2, visor.current.clientHeight / 2, 1.4)} className="px-1 hover:text-foreground">
             +
           </button>
-          <button type="button" onClick={ajustarVista} className="px-1 hover:text-slate-100">
+          <button type="button" onClick={ajustarVista} className="px-1 hover:text-foreground">
             Ajustar
           </button>
         </span>
@@ -1116,7 +1139,7 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
               type="button"
               aria-label={`Ver sobre ${f}`}
               onClick={() => setFondoVista(f)}
-              className={clsx('h-4 w-4 rounded-sm border', fondoVista === f ? 'border-violet-300 ring-1 ring-violet-300' : 'border-slate-600', fondosVista[f])}
+              className={clsx('h-4 w-4 rounded-xs border', fondoVista === f ? 'border-primary ring-1 ring-primary' : 'border-foreground/30', fondosVista[f])}
             />
           ))}
         </span>
@@ -1126,7 +1149,7 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
             {bajoCursor && (
               <>
                 {' · '}
-                <span className="inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: bajoCursor.hex.startsWith('#') ? bajoCursor.hex : 'transparent' }} /> {bajoCursor.nombre}{' '}
+                <span className="inline-block h-2.5 w-2.5 rounded-xs align-middle" style={{ background: bajoCursor.hex.startsWith('#') ? bajoCursor.hex : 'transparent' }} /> {bajoCursor.nombre}{' '}
                 {bajoCursor.hex}
               </>
             )}
@@ -1148,7 +1171,7 @@ function Seccion({ titulo, extra, children }: { titulo: string; extra?: React.Re
   return (
     <section>
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="font-semibold uppercase tracking-wide text-slate-500">{titulo}</h2>
+        <h2 className="font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</h2>
         {extra}
       </div>
       {children}
@@ -1160,11 +1183,11 @@ function Control({ etiqueta, valor, ayuda, children }: { etiqueta: string; valor
   return (
     <div className="mb-3">
       <div className="flex justify-between">
-        <span className="font-medium text-slate-200">{etiqueta}</span>
-        <span className="font-mono text-slate-400">{valor}</span>
+        <span className="font-medium text-foreground">{etiqueta}</span>
+        <span className="font-mono text-muted-foreground">{valor}</span>
       </div>
       {children}
-      <p className="text-slate-500">{ayuda}</p>
+      <p className="text-muted-foreground">{ayuda}</p>
     </div>
   );
 }
@@ -1192,7 +1215,7 @@ function BotonIcono({
         e.stopPropagation();
         onClick();
       }}
-      className={clsx('w-5 shrink-0 text-center disabled:opacity-20', activo ? 'text-violet-300' : 'text-slate-500 hover:text-slate-200')}
+      className={clsx('w-5 shrink-0 text-center disabled:opacity-20', activo ? 'text-primary' : 'text-muted-foreground hover:text-foreground')}
     >
       {children}
     </button>

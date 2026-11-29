@@ -32,9 +32,12 @@ export default function RedrawPanel({
   fuente,
   onEnderezar,
   proyecto,
+  esAdmin,
 }: {
   /** Project id, so the local server keeps a disk copy of every paid version. */
   proyecto: string | null;
+  /** Only an administrator may see or edit the full instruction sent to the AI. */
+  esAdmin: boolean;
   /** Straightened photo to send instead of the original, if any. */
   fuente: string | null;
   onEnderezar: () => void;
@@ -244,9 +247,11 @@ export default function RedrawPanel({
             />
           </label>
 
-          <div>
+          {/* Admin only: the instruction is part of the product's know-how. */}
+          {esAdmin && <div>
             <button type="button" onClick={() => setVerPrompt((v) => !v)} className="text-xs text-primary hover:underline">
               {verPrompt ? 'Ocultar' : 'Ver / editar'} la instrucción completa que se envía a la IA
+              <span className="ms-1.5 rounded-sm bg-muted px-1 py-px text-[10px] text-muted-foreground">admin</span>
             </button>
             {verPrompt && (
               <div className="mt-2">
@@ -266,7 +271,7 @@ export default function RedrawPanel({
                 )}
               </div>
             )}
-          </div>
+          </div>}
 
           <div className="flex flex-wrap items-end gap-3">
             <Campo etiqueta="Versiones">

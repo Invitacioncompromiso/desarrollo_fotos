@@ -55,6 +55,8 @@ import RedrawPanel from './RedrawPanel';
 import Visor, { ImagenVisor } from './Visor';
 import Estudio, { EstudioRef } from './Estudio';
 import Enderezar, { EnderezarRef, ResultadoEnderezado } from './Enderezar';
+import PanelAdmin from './admin/PanelAdmin';
+import { type UsuarioAdmin, sesionActual } from './admin/api';
 import type { Version } from './redraw';
 
 /**
@@ -155,6 +157,9 @@ function formatBytes(count: number) {
 export default function App() {
   // ---------------------------------------------------------------- state
   const [paso, setPaso] = useState<Paso>(() => pasoDelHash() ?? 'subir');
+  /** `#/admin` shows the developer panel over the wizard, which keeps its state underneath. */
+  const [vistaAdmin, setVistaAdmin] = useState(() => window.location.hash === '#/admin');
+  const [usuarioAdmin, setUsuarioAdmin] = useState<UsuarioAdmin | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -245,15 +250,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const sincronizar = () => setPaso(pasoDelHash() ?? 'subir');
+    const sincronizar = () => {
+      const admin = window.location.hash === '#/admin';
+      setVistaAdmin(admin);
+      if (!admin) setPaso(pasoDelHash() ?? 'subir');
+    };
     window.addEventListener('hashchange', sincronizar);
     return () => window.removeEventListener('hashchange', sincronizar);
+  }, []);
+
+  // Whether an administrator is signed in (shows admin-only tools in the wizard).
+  useEffect(() => {
+    void sesionActual()
+      .then((s) => setUsuarioAdmin(s.usuario))
+      .catch(() => setUsuarioAdmin(null));
   }, []);
 
   // Never show a step whose prerequisites are missing (e.g. a reload on
   // #/limpiar with no image): fall back to the furthest step that is available.
   useEffect(() => {
-    if (disponible(paso)) return;
+    if (vistaAdmin || disponible(paso)) return;
     const orden = PASOS.map((p) => p.id);
     const respaldo = orden.slice(0, orden.indexOf(paso)).reverse().find(disponible) ?? 'subir';
     window.history.replaceState(null, '', `#/${respaldo}`);
@@ -713,11 +729,10 @@ export default function App() {
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
-                {/* Comes with phase 2 (admin account) */}
-                <DropdownMenuItem disabled>
+                <DropdownMenuItem onClick={() => (window.location.hash = '#/admin')}>
                   <SlidersHorizontalIcon />
                   Panel de desarrollador
-                  <span className="ms-auto text-xs text-muted-foreground">pronto</span>
+                  {usuarioAdmin && <span className="ms-auto text-xs text-muted-foreground">admin</span>}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -936,6 +951,7 @@ export default function App() {
               fuente={enderezada?.url ?? null}
               onEnderezar={() => irA('enderezar')}
               proyecto={proyectoId}
+              esAdmin={usuarioAdmin?.rol === 'admin'}
               analisis={listo ? analisis : null}
               versiones={versiones}
               setVersiones={setVersiones}
@@ -1101,6 +1117,8 @@ export default function App() {
           </Button>
         )}
       </footer>
+
+      {vistaAdmin && <PanelAdmin onVolver={() => irA(paso)} onSesion={setUsuarioAdmin} />}
 
       {visorAbierto && imagenesVisor.length > 0 && <Visor imagenes={imagenesVisor} onCerrar={() => setVisorAbierto(false)} />}
       {guiaAbierta && <GuiaFotos onCerrar={() => setGuiaAbierta(false)} />}

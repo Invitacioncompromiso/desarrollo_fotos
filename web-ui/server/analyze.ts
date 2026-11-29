@@ -5,29 +5,27 @@
 // deployed behind any small server that exposes the same route.
 
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
-import type { Plugin } from 'vite';
 
 // ------------------------------------------------------------------ disk copy
 // Every paid result is written to web-ui/datos/<project>/ before it is sent to
 // the browser. If the tab is closed or reloaded mid-request, the result is
 // still on disk and the page restores it from /api/recuperar.
 
-const RAIZ_DATOS = path.resolve(process.cwd(), 'datos');
+export const RAIZ_DATOS = path.resolve(process.cwd(), 'datos');
 /** Project ids are SHA-256 hex digests; anything else is refused (no path tricks). */
-const esProyecto = (valor: unknown): valor is string => typeof valor === 'string' && /^[a-f0-9]{64}$/.test(valor);
+export const esProyecto = (valor: unknown): valor is string => typeof valor === 'string' && /^[a-f0-9]{64}$/.test(valor);
 
-async function guardarEnDisco(proyecto: string, archivo: string, contenido: string | Buffer) {
+export async function guardarEnDisco(proyecto: string, archivo: string, contenido: string | Buffer) {
   const carpeta = path.join(RAIZ_DATOS, proyecto);
   await mkdir(carpeta, { recursive: true });
   await writeFile(path.join(carpeta, archivo), contenido);
 }
 
 /** Distinct, sortable id for one saved result. */
-const nuevoId = (prefijo: string) => `${prefijo}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+export const nuevoId = (prefijo: string) => `${prefijo}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-async function recuperar(proyecto: string) {
+export async function recuperar(proyecto: string) {
   const carpeta = path.join(RAIZ_DATOS, proyecto);
   let nombres: string[];
   try {
@@ -55,7 +53,6 @@ async function recuperar(proyecto: string) {
 
 export const DEFAULT_MODEL = 'anthropic/claude-opus-5.5';
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-const MAX_BODY = 15 * 1024 * 1024;
 
 const box = {
   type: 'object',
@@ -202,7 +199,7 @@ export interface AnalyzeResult {
   ms: number;
 }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   /** `upstream` = the status came from OpenRouter and needs translating. */
   constructor(
     public status: number,
@@ -266,7 +263,7 @@ export async function fetchSeguro(url: string, init: RequestInit, etiqueta: stri
   }
 }
 
-function explain(status: number, detail: string): string {
+export function explain(status: number, detail: string): string {
   if (status === 401) return 'La clave de OpenRouter no es válida (revisa web-ui/.env).';
   if (status === 402) return 'No hay saldo suficiente en OpenRouter. Recarga créditos en openrouter.ai.';
   if (status === 403) return `OpenRouter rechazó la petición: ${detail}`;
@@ -418,123 +415,5 @@ export async function redraw(
     imagen: url,
     costeUsd: typeof payload?.usage?.cost === 'number' ? payload.usage.cost : null,
     ms: Date.now() - started,
-  };
-}
-
-function readBody(request: IncomingMessage): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks: Buffer[] = [];
-    request.on('data', (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > MAX_BODY) {
-        reject(new HttpError(413, 'La imagen es demasiado grande para analizarla.'));
-        request.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    request.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    request.on('error', reject);
-  });
-}
-
-function send(response: ServerResponse, status: number, body: unknown) {
-  response.statusCode = status;
-  response.setHeader('Content-Type', 'application/json; charset=utf-8');
-  response.end(JSON.stringify(body));
-}
-
-/** Adds /api/estado, /api/analizar, /api/redibujar and /api/recuperar to both `vite` and `vite preview`. */
-export function openRouterPlugin(getKey: () => string | undefined): Plugin {
-  const handler = async (request: IncomingMessage, response: ServerResponse, next: () => void) => {
-    const url = request.url?.split('?')[0];
-    if (url === '/api/estado' && request.method === 'GET') {
-      send(response, 200, { configurado: Boolean(getKey()), modeloPorDefecto: DEFAULT_MODEL });
-      return;
-    }
-    if (url === '/api/recuperar' && request.method === 'GET') {
-      const proyecto = new URL(request.url ?? '', 'http://local').searchParams.get('proyecto');
-      if (!esProyecto(proyecto)) return send(response, 400, { error: 'Proyecto no válido.' });
-      try {
-        return send(response, 200, await recuperar(proyecto));
-      } catch (error) {
-        console.error('[recuperar]', error);
-        return send(response, 500, { error: 'No se pudieron leer los datos guardados.' });
-      }
-    }
-    if (url !== '/api/analizar' && url !== '/api/redibujar') return next();
-    if (request.method !== 'POST') return send(response, 405, { error: 'Usa POST.' });
-
-    const key = getKey();
-    if (!key) {
-      return send(response, 500, { error: 'Falta OPENROUTER_API_KEY en web-ui/.env. Añádela y reinicia el servidor.' });
-    }
-    try {
-      const body = JSON.parse(await readBody(request));
-      const image = String(body?.imagen ?? '');
-      if (!/^data:image\/(png|jpeg|webp|gif);base64,/.test(image)) {
-        return send(response, 400, { error: 'La imagen debe llegar como data URL PNG, JPEG, WebP o GIF.' });
-      }
-      if (url === '/api/redibujar') {
-        const prompt = String(body?.prompt ?? '').trim();
-        if (!prompt) return send(response, 400, { error: 'Falta la instrucción para el redibujo.' });
-        const resolution = ['1K', '1.5K', '2K'].includes(body?.resolucion) ? body.resolucion : '2K';
-        const background = body?.fondo === 'transparente' ? 'transparent' : 'opaque';
-        const seed = Number.isInteger(body?.semilla) ? body.semilla : undefined;
-        const resultado = await redraw(key, image, prompt, { resolution, background, seed });
-        let idServidor: string | undefined;
-        if (esProyecto(body?.proyecto)) {
-          idServidor = nuevoId('redibujo');
-          try {
-            await guardarEnDisco(body.proyecto, `${idServidor}.png`, Buffer.from(resultado.imagen.split(',')[1] ?? '', 'base64'));
-            await guardarEnDisco(
-              body.proyecto,
-              `${idServidor}.json`,
-              JSON.stringify({ costeUsd: resultado.costeUsd, ms: resultado.ms, resolucion: resolution, fondo: background, prompt }, null, 2),
-            );
-          } catch (error) {
-            console.error('[disco] no se pudo guardar el redibujo:', error);
-            idServidor = undefined;
-          }
-        }
-        return send(response, 200, { ...resultado, idServidor });
-      }
-      const model = String(body?.modelo || DEFAULT_MODEL);
-      const resultado = await analyze(key, model, image);
-      let idServidor: string | undefined;
-      if (esProyecto(body?.proyecto)) {
-        idServidor = nuevoId('analisis');
-        try {
-          await guardarEnDisco(body.proyecto, `${idServidor}.json`, JSON.stringify(resultado, null, 2));
-        } catch (error) {
-          console.error('[disco] no se pudo guardar el análisis:', error);
-          idServidor = undefined;
-        }
-      }
-      send(response, 200, { ...resultado, idServidor });
-    } catch (error) {
-      if (error instanceof HttpError) {
-        return send(response, error.status, {
-          error: error.upstream ? explain(error.status, error.message) : error.message,
-          codigo: error.codigo ?? (error.upstream ? `HTTP_${error.status}` : undefined),
-          // 5xx from OpenRouter (generation failed, not billed) and network
-          // drops can be retried by hand from the page.
-          reintentable: error.reintentable || error.status >= 500 || error.status === 429 || error.status === 408,
-        });
-      }
-      console.error('[api] error inesperado:', error);
-      send(response, 500, { error: error instanceof Error ? error.message : String(error) });
-    }
-  };
-
-  return {
-    name: 'openrouter-analysis',
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => void handler(req, res, next));
-    },
-    configurePreviewServer(server) {
-      server.middlewares.use((req, res, next) => void handler(req, res, next));
-    },
   };
 }

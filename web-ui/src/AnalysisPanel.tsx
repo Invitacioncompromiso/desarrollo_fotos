@@ -137,7 +137,8 @@ export default function AnalysisPanel({
   const a = resultado?.analisis;
 
   return (
-    <div className="rounded-lg border border-border bg-card">
+    // Lives in the step's side panel (see Espacio): no card of its own.
+    <div>
       {/* Header: status, model and actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex items-center gap-3">
@@ -229,7 +230,7 @@ export default function AnalysisPanel({
       )}
 
       {a && (
-        <div className="space-y-5 border-t border-border px-4 py-4 text-sm">
+        <div className="space-y-5 px-4 py-4 text-sm">
           <div>
             <Titulo>Resumen</Titulo>
             <p className="text-foreground">{a.resumen}</p>

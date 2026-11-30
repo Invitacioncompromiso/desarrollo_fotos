@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { CropIcon, ZoomInIcon } from 'lucide-react';
+import { AlertTriangleIcon, CheckIcon, CropIcon, DownloadIcon, Loader2Icon, Trash2Icon, WandSparklesIcon } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
 
 import { ResultadoAnalisis, prepararImagen } from './analysis';
 import { ErrorApi, Fondo, PeticionRedibujo, Resolucion, Version, costeEstimado, redibujar } from './redraw';
 import { vistaPrompt } from './admin/api';
 import Visor from './Visor';
+import { CabeceraPanel, Espacio, SeccionPanel } from './Espacio';
 
 /** Generations in flight at once. Four 2K requests together invite dropped connections. */
 const SIMULTANEAS = 2;
@@ -28,7 +31,10 @@ export default function RedrawPanel({
   onEnderezar,
   proyecto,
   esAdmin,
+  activo = true,
 }: {
+  /** The step is on screen (keyboard zoom for its viewer). */
+  activo?: boolean;
   /** Project id, so the local server keeps a disk copy of every paid version. */
   proyecto: string | null;
   /** Only an administrator may see or edit the full instruction sent to the AI. */
@@ -166,6 +172,7 @@ export default function RedrawPanel({
     const nuevas: Version[] = Array.from({ length: n }, () => ({ id: siguienteId++, estado: 'en-cola' }));
     for (const v of nuevas) pedidos.current.set(v.id, peticion);
     setVersiones((lista) => [...lista, ...nuevas]);
+    setAmpliada(nuevas[0].id);
     encolar(nuevas.map((v) => v.id));
   }
 
@@ -183,51 +190,50 @@ export default function RedrawPanel({
   }
 
   const elegidaVersion = versiones.find((v) => v.id === elegida);
-  const listas = versiones.filter((v) => v.estado === 'lista' && v.imagen);
-  const ampliadaVersion = listas.find((v) => v.id === ampliada);
+  // The version on the canvas: the one clicked in the strip, else the chosen one, else the newest.
+  const mostrada = versiones.find((v) => v.id === ampliada) ?? elegidaVersion ?? versiones[versiones.length - 1] ?? null;
+  const numero = (v: Version) => versiones.indexOf(v) + 1;
+  const SELECT = 'w-full rounded-md border border-input bg-card px-2 py-1.5 text-xs';
 
-  return (
-    <div className={clsx('rounded-lg border bg-card', listo ? 'border-border' : 'border-dashed border-border opacity-60')}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <div className="flex items-center gap-3">
-          <Icono estado={elegidaVersion ? 'listo' : generando ? 'generando' : 'pendiente'} />
-          <div>
-            <h2 className="text-sm font-semibold">Redibujo en limpio</h2>
-            <p className="text-xs text-muted-foreground">
-              {!listo && 'Disponible cuando termine el análisis.'}
-              {listo && !versiones.length && 'Genera versiones limpias del logo, en colores planos, a partir del análisis.'}
-              {listo && generando && 'Generando versiones… (unos segundos cada una)'}
-              {listo && !generando && versiones.length > 0 && !elegidaVersion && 'Elige la versión que mejor conserve el diseño.'}
-              {elegidaVersion && <span className="font-medium text-success">Versión elegida · lista para la siguiente fase</span>}
-            </p>
-          </div>
-        </div>
-        {esAdmin && gasto > 0 && <span className="text-xs text-muted-foreground">Gasto en redibujos: {usd(gasto)}</span>}
-      </div>
+  const panel = (
+    <>
+      <CabeceraPanel
+        icono={<WandSparklesIcon />}
+        titulo="Redibujar en limpio"
+        extra={esAdmin && gasto > 0 ? <span className="text-[11px] text-muted-foreground">{usd(gasto)}</span> : undefined}
+      >
+        {!listo && 'Disponible cuando termine el análisis.'}
+        {listo && !versiones.length && 'Genera versiones limpias del logo, en colores planos, a partir del análisis.'}
+        {listo && generando && 'Generando versiones… (unos segundos cada una)'}
+        {listo && !generando && versiones.length > 0 && !elegidaVersion && 'Elige la versión que mejor conserve el diseño.'}
+        {elegidaVersion && <span className="font-medium text-success">Versión {numero(elegidaVersion)} elegida · lista para limpiar</span>}
+      </CabeceraPanel>
 
       {listo && (
-        <div className="space-y-4 px-4 py-4">
+        <>
           {(analisis!.analisis.captura.es_foto || fuente) && (
-            <div
-              className={clsx(
-                'flex flex-wrap items-center justify-between gap-2 rounded-sm border px-3 py-2 text-xs',
-                fuente ? 'border-success/40 bg-success-muted text-success' : 'border-warning/40 bg-warning-muted text-warning',
-              )}
-            >
-              <span>
-                {fuente
-                  ? 'Se enviará la foto enderezada (vista de frente).'
-                  : `Es una foto de móvil (perspectiva ${analisis!.analisis.captura.perspectiva}). Enderézala antes de redibujar para obtener un resultado más fiel.`}
-              </span>
-              <button type="button" onClick={onEnderezar} className="rounded-md border border-current px-2.5 py-1 font-semibold">
-                <CropIcon className="me-1 inline size-3.5 align-[-2px]" />{fuente ? 'Ajustar enderezado' : 'Enderezar foto'}
-              </button>
-            </div>
+            <SeccionPanel>
+              <div
+                className={clsx(
+                  'rounded-md border px-3 py-2 text-xs',
+                  fuente ? 'border-success/40 bg-success-muted text-success' : 'border-warning/40 bg-warning-muted text-warning',
+                )}
+              >
+                <p>
+                  {fuente
+                    ? 'Se enviará la foto enderezada (vista de frente).'
+                    : `Es una foto de móvil (perspectiva ${analisis!.analisis.captura.perspectiva}). Enderézala antes para un resultado más fiel.`}
+                </p>
+                <button type="button" onClick={onEnderezar} className="mt-1.5 font-semibold underline-offset-2 hover:underline">
+                  <CropIcon className="me-1 inline size-3.5 align-[-2px]" />
+                  {fuente ? 'Ajustar enderezado' : 'Enderezar foto'}
+                </button>
+              </div>
+            </SeccionPanel>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-muted-foreground">Modo</span>
-            <div className="flex overflow-hidden rounded-md border border-border">
+          <SeccionPanel titulo="Modo">
+            <div className="grid grid-cols-2 overflow-hidden rounded-md border border-border text-xs">
               {(
                 [
                   [false, 'Fiel', 'Copia exacta del diseño; las indicaciones solo ajustan detalles'],
@@ -239,269 +245,246 @@ export default function RedrawPanel({
                   type="button"
                   title={ayuda}
                   onClick={() => setCreativo(valor)}
-                  className={clsx('px-3 py-1.5', creativo === valor ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
+                  className={clsx('px-3 py-1.5 font-medium', creativo === valor ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}
                 >
                   {nombre}
                 </button>
               ))}
             </div>
-            <span className="text-muted-foreground">
-              {creativo
-                ? 'Tus indicaciones tienen prioridad (añadir textos, elementos, colores…).'
-                : 'Copia exacta del diseño original.'}
-            </span>
-          </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {creativo ? 'Tus indicaciones tienen prioridad (añadir textos, elementos, colores…).' : 'Copia exacta del diseño original.'}
+            </p>
+            <label className="mt-3 block text-xs">
+              <span className="font-medium">{creativo ? 'Cambios que quieres' : 'Indicaciones extra (opcional)'}</span>
+              <textarea
+                value={extra}
+                rows={2}
+                onChange={(event) => setExtra(event.target.value)}
+                placeholder="Ej.: la cara del sol más simple, más hojas en el laurel, letras más gruesas…"
+                className="mt-1 w-full resize-y rounded-md border border-input bg-card px-2 py-1.5 text-sm text-foreground placeholder:text-faint-foreground focus-ring"
+              />
+            </label>
 
-          <label className="block text-xs text-muted-foreground">
-            {creativo ? 'Cambios que quieres (obligatorio en modo creativo)' : 'Indicaciones extra (opcional)'}
-            <input
-              value={extra}
-              onChange={(event) => setExtra(event.target.value)}
-              placeholder="Ej.: la cara del sol más simple, más hojas en el laurel, letras más gruesas…"
-              className="mt-1 w-full rounded-sm border border-border bg-card px-2 py-1.5 text-sm text-foreground placeholder:text-faint-foreground"
-            />
-          </label>
-
-          {/* Admin only: the instruction is part of the product's know-how. */}
-          {esAdmin && <div>
-            <button type="button" onClick={() => setVerPrompt((v) => !v)} className="text-xs text-primary hover:underline">
-              {verPrompt ? 'Ocultar' : 'Ver / editar'} la instrucción completa que se envía a la IA
-              <span className="ms-1.5 rounded-sm bg-muted px-1 py-px text-[10px] text-muted-foreground">admin</span>
-            </button>
-            {verPrompt && (
+            {/* Admin only: the instruction is part of the product's know-how. */}
+            {esAdmin && (
               <div className="mt-2">
-                <textarea
-                  value={prompt}
-                  rows={12}
-                  onChange={(event) => {
-                    setPrompt(event.target.value);
-                    setEditado(true);
-                  }}
-                  className="w-full rounded-sm border border-border bg-background p-2 font-mono text-[11px] leading-relaxed text-foreground/90"
-                />
-                {editado ? (
-                  <p className="text-xs text-warning">
-                    Editada a mano: se enviará tal cual en lugar de la instrucción publicada.{' '}
-                    <button type="button" onClick={() => setEditado(false)} className="text-muted-foreground underline hover:text-foreground">
-                      Volver a la publicada
-                    </button>
-                  </p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    Montada con las instrucciones publicadas en Panel de desarrollador → Prompts. Si la editas aquí, solo afecta a este redibujo.
-                  </p>
+                <button type="button" onClick={() => setVerPrompt((v) => !v)} className="text-xs text-primary hover:underline">
+                  {verPrompt ? 'Ocultar' : 'Ver / editar'} la instrucción completa
+                  <span className="ms-1.5 rounded-sm bg-muted px-1 py-px text-[10px] text-muted-foreground">admin</span>
+                </button>
+                {verPrompt && (
+                  <div className="mt-2">
+                    <textarea
+                      value={prompt}
+                      rows={10}
+                      onChange={(event) => {
+                        setPrompt(event.target.value);
+                        setEditado(true);
+                      }}
+                      className="w-full rounded-md border border-border bg-background p-2 font-mono text-[11px] leading-relaxed text-foreground/90"
+                    />
+                    {editado ? (
+                      <p className="text-xs text-warning">
+                        Editada a mano: se enviará tal cual en lugar de la instrucción publicada.{' '}
+                        <button type="button" onClick={() => setEditado(false)} className="text-muted-foreground underline hover:text-foreground">
+                          Volver a la publicada
+                        </button>
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Montada con las instrucciones publicadas en Panel de desarrollador → Prompts. Si la editas aquí, solo afecta a este redibujo.
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             )}
-          </div>}
+          </SeccionPanel>
 
-          <div className="flex flex-wrap items-end gap-3">
-            <Campo etiqueta="Versiones">
-              <select value={cantidad} onChange={(event) => setCantidad(Number(event.target.value))} className="rounded-sm border border-border bg-card px-2 py-1.5 text-xs">
-                {[1, 2, 3, 4].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-            <Campo etiqueta="Resolución">
-              <select value={resolucion} onChange={(event) => setResolucion(event.target.value as Resolucion)} className="rounded-sm border border-border bg-card px-2 py-1.5 text-xs">
-                <option value="2K">2K (recomendado para vectorizar)</option>
-                <option value="1.5K">1.5K</option>
-                <option value="1K">1K (más barato)</option>
-              </select>
-            </Campo>
-            <Campo etiqueta="Fondo">
-              <select value={fondo} onChange={(event) => setFondo(event.target.value as Fondo)} className="rounded-sm border border-border bg-card px-2 py-1.5 text-xs">
-                <option value="blanco">Blanco</option>
-                <option value="transparente">Transparente</option>
-              </select>
-            </Campo>
-            <button
-              type="button"
-              disabled={generando || (manual && !prompt.trim())}
-              onClick={() => generar(cantidad)}
-              className="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
-            >
-              {versiones.length ? `Generar ${cantidad} más` : `Redibujar ${cantidad} ${cantidad === 1 ? 'versión' : 'versiones'}`}{esAdmin && ` (≈ ${usd(costeEstimado(resolucion, cantidad))})`}
-            </button>
-            {generando && (
-              <button
-                type="button"
-                onClick={() => {
-                  controlador.current?.abort();
-                  cola.current = [];
-                  enCurso.current = 0;
-                  setVersiones((lista) => lista.filter((v) => v.estado !== 'generando' && v.estado !== 'en-cola'));
-                }}
-                className="rounded-md border border-border px-3 py-2 text-xs hover:border-foreground/30"
-              >
-                Cancelar
-              </button>
-            )}
-          </div>
-          {esAdmin && (
-            <p className="text-[11px] text-faint-foreground">
-              <span className="me-1.5 rounded-sm bg-muted px-1 py-px text-[10px]">admin</span>
-              La imagen y la instrucción se envían a OpenRouter, al modelo de redibujo elegido en el panel. Una generación fallida no se cobra.
-            </p>
-          )}
-
-          {versiones.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {versiones.map((v, i) => (
-                <div
-                  key={v.id}
-                  className={clsx(
-                    'overflow-hidden rounded-lg border',
-                    v.id === elegida ? 'border-success ring-2 ring-success/40' : 'border-border',
-                  )}
-                >
-                  <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
-                    <span>
-                      Versión {i + 1}
-                      {v.id === elegida && <span className="ml-2 text-success">✓ Elegida</span>}
-                    </span>
-                    {esAdmin && v.estado === 'lista' && v.ms !== undefined && (
-                      <span className="text-faint-foreground">
-                        {(v.ms / 1000).toFixed(0)} s{v.costeUsd ? ` · ${usd(v.costeUsd)}` : ''}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex aspect-square items-center justify-center bg-damero p-2">
-                    {v.estado === 'generando' && <span className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />}
-                    {v.estado === 'en-cola' && <span className="text-xs text-muted-foreground">En cola… (se generan de {SIMULTANEAS} en {SIMULTANEAS})</span>}
-                    {v.estado === 'error' && (
-                      <div className="max-w-xs px-4 text-center">
-                        <p className="text-xs text-danger">{v.error}</p>
-                        {v.codigo && <p className="mt-1 font-mono text-[10px] text-faint-foreground">{v.codigo}</p>}
-                        <button
-                          type="button"
-                          onClick={() => reintentar(v.id)}
-                          title={
-                            v.reintentable
-                              ? 'Volver a pedir esta versión con la misma instrucción'
-                              : 'Volver a pedirla. Ojo: si el error no fue de conexión, puede repetirse'
-                          }
-                          className="mt-3 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
-                        >
-                          ↻ Reintentar{esAdmin && ` (≈ ${usd(costeEstimado(pedidos.current.get(v.id)?.resolucion ?? resolucion, 1))})`}
-                        </button>
-                      </div>
-                    )}
-                    {v.estado === 'lista' && v.imagen && (
-                      <button type="button" onClick={() => setAmpliada(v.id)} className="h-full w-full cursor-zoom-in" title="Ampliar y comparar con el original">
-                        <img src={v.imagen} alt={`Versión ${i + 1}`} className="h-full w-full object-contain" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-2 border-t border-border px-3 py-2 text-xs">
-                    {v.estado === 'lista' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setElegida(v.id === elegida ? null : v.id)}
-                          className={clsx(
-                            'rounded-sm px-2.5 py-1 font-medium',
-                            v.id === elegida ? 'bg-success text-success-foreground' : 'bg-muted text-foreground hover:bg-accent',
-                          )}
-                        >
-                          {v.id === elegida ? '✓ Elegida' : 'Elegir esta'}
-                        </button>
-                        <button type="button" onClick={() => setAmpliada(v.id)} className="text-muted-foreground hover:text-foreground">
-                          <ZoomInIcon className="me-1 inline size-3.5 align-[-2px]" />Comparar
-                        </button>
-                        <button type="button" onClick={() => descargar(v)} className="text-muted-foreground hover:text-foreground">
-                          Descargar PNG
-                        </button>
-                      </>
-                    )}
-                    {v.estado !== 'generando' && v.estado !== 'en-cola' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setVersiones((lista) => lista.filter((x) => x.id !== v.id));
-                          if (v.id === elegida) setElegida(null);
-                        }}
-                        className="ml-auto text-faint-foreground hover:text-danger"
-                      >
-                        Quitar
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+          <SeccionPanel titulo="Generar">
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <label className="space-y-1">
+                <span className="block text-muted-foreground">Versiones</span>
+                <select value={cantidad} onChange={(event) => setCantidad(Number(event.target.value))} className={SELECT}>
+                  {[1, 2, 3, 4].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="block text-muted-foreground">Resolución</span>
+                <select value={resolucion} onChange={(event) => setResolucion(event.target.value as Resolucion)} className={SELECT}>
+                  <option value="2K">2K</option>
+                  <option value="1.5K">1.5K</option>
+                  <option value="1K">1K</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="block text-muted-foreground">Fondo</span>
+                <select value={fondo} onChange={(event) => setFondo(event.target.value as Fondo)} className={SELECT}>
+                  <option value="blanco">Blanco</option>
+                  <option value="transparente">Transparente</option>
+                </select>
+              </label>
             </div>
+            <p className="mt-1.5 text-[11px] text-faint-foreground">2K es lo recomendado para vectorizar.</p>
+            <div className="mt-3 flex gap-2">
+              <Button className="flex-1" disabled={generando || (manual && !prompt.trim())} onClick={() => generar(cantidad)}>
+                <WandSparklesIcon />
+                {versiones.length ? `Generar ${cantidad} más` : `Redibujar ${cantidad} ${cantidad === 1 ? 'versión' : 'versiones'}`}
+                {esAdmin && <span className="opacity-80">≈ {usd(costeEstimado(resolucion, cantidad))}</span>}
+              </Button>
+              {generando && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    controlador.current?.abort();
+                    cola.current = [];
+                    enCurso.current = 0;
+                    setVersiones((lista) => lista.filter((v) => v.estado !== 'generando' && v.estado !== 'en-cola'));
+                  }}
+                >
+                  Cancelar
+                </Button>
+              )}
+            </div>
+            {esAdmin && (
+              <p className="mt-2 text-[11px] text-faint-foreground">
+                <span className="me-1.5 rounded-sm bg-muted px-1 py-px text-[10px]">admin</span>
+                La imagen y la instrucción se envían a OpenRouter, al modelo de redibujo elegido en el panel. Una generación fallida no se cobra.
+              </p>
+            )}
+          </SeccionPanel>
+        </>
+      )}
+    </>
+  );
+
+  return (
+    <Espacio panel={panel}>
+      <div className="absolute inset-0 flex flex-col">
+        {/* The version on show, compared with the original (or the original alone) */}
+        <div className="relative min-h-0 flex-1">
+          {mostrada && mostrada.estado !== 'lista' ? (
+            <div className="flex h-full items-center justify-center p-6">
+              {mostrada.estado === 'error' ? (
+                <div className="max-w-sm rounded-lg border border-border bg-card p-5 text-center shadow-sm">
+                  <p className="text-sm text-danger">{mostrada.error}</p>
+                  {mostrada.codigo && <p className="mt-1 font-mono text-[10px] text-faint-foreground">{mostrada.codigo}</p>}
+                  <Button
+                    size="sm"
+                    className="mt-4"
+                    onClick={() => reintentar(mostrada.id)}
+                    title={
+                      mostrada.reintentable
+                        ? 'Volver a pedir esta versión con la misma instrucción'
+                        : 'Volver a pedirla. Ojo: si el error no fue de conexión, puede repetirse'
+                    }
+                  >
+                    ↻ Reintentar
+                    {esAdmin && ` (≈ ${usd(costeEstimado(pedidos.current.get(mostrada.id)?.resolucion ?? resolucion, 1))})`}
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
+                  <Loader2Icon className="size-8 animate-spin text-primary" />
+                  {mostrada.estado === 'generando' ? `Generando la versión ${numero(mostrada)}…` : `Versión ${numero(mostrada)} en cola (se generan de ${SIMULTANEAS} en ${SIMULTANEAS})`}
+                </div>
+              )}
+            </div>
+          ) : (
+            <Visor
+              incrustado
+              activo={activo}
+              modoInicial="deslizador"
+              imagenes={[
+                ...(originalUrl ? [{ titulo: fuente ? 'Enderezada' : 'Original', src: originalUrl }] : []),
+                ...(mostrada?.imagen ? [{ titulo: `Versión ${numero(mostrada)}`, src: mostrada.imagen }] : []),
+              ]}
+              vacio={listo ? 'Genera la primera versión desde el panel.' : 'Disponible cuando termine el análisis.'}
+            />
           )}
         </div>
-      )}
 
-      {ampliadaVersion?.imagen && originalUrl && (
-        <Visor
-          imagenes={[
-            { titulo: 'Original', src: originalUrl },
-            { titulo: `Versión ${versiones.indexOf(ampliadaVersion) + 1}`, src: ampliadaVersion.imagen },
-          ]}
-          onCerrar={() => setAmpliada(null)}
-          pie={
-            <>
-              {/* Switching version keeps the zoom, so the same detail can be
-                  compared across every version. */}
-              {listas.map((v) => (
+        {/* Versions strip, like the pages of a design */}
+        {versiones.length > 0 && (
+          <div className="shrink-0 border-t border-border bg-card">
+            {mostrada && (
+              <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5 text-xs">
+                <span className="font-medium">Versión {numero(mostrada)}</span>
+                {esAdmin && mostrada.estado === 'lista' && mostrada.ms !== undefined && (
+                  <span className="text-faint-foreground">
+                    {(mostrada.ms / 1000).toFixed(0)} s{mostrada.costeUsd ? ` · ${usd(mostrada.costeUsd)}` : ''}
+                  </span>
+                )}
+                {mostrada.estado === 'lista' && (
+                  <>
+                    <Button
+                      size="xs"
+                      variant={mostrada.id === elegida ? 'default' : 'outline'}
+                      className={clsx(mostrada.id === elegida && 'bg-success text-success-foreground hover:bg-success/90')}
+                      onClick={() => setElegida(mostrada.id === elegida ? null : mostrada.id)}
+                    >
+                      <CheckIcon />
+                      {mostrada.id === elegida ? 'Elegida' : 'Elegir esta'}
+                    </Button>
+                    <Button size="xs" variant="ghost" onClick={() => descargar(mostrada)}>
+                      <DownloadIcon />
+                      PNG
+                    </Button>
+                  </>
+                )}
+                {mostrada.estado !== 'generando' && mostrada.estado !== 'en-cola' && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="ms-auto text-muted-foreground hover:text-danger"
+                    onClick={() => {
+                      setVersiones((lista) => lista.filter((x) => x.id !== mostrada.id));
+                      if (mostrada.id === elegida) setElegida(null);
+                    }}
+                  >
+                    <Trash2Icon />
+                    Quitar
+                  </Button>
+                )}
+              </div>
+            )}
+            <div className="flex gap-2 overflow-x-auto p-2" role="listbox" aria-label="Versiones">
+              {versiones.map((v) => (
                 <button
                   key={v.id}
                   type="button"
+                  role="option"
+                  aria-selected={v.id === mostrada?.id}
                   onClick={() => setAmpliada(v.id)}
+                  title={`Versión ${numero(v)}${v.id === elegida ? ' (elegida)' : ''}`}
                   className={clsx(
-                    'rounded-md border px-3 py-1.5 text-xs',
-                    v.id === ampliada ? 'border-primary bg-primary/20 text-primary' : 'border-border hover:border-foreground/30',
+                    'relative flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-md border-2 bg-damero transition focus-ring',
+                    v.id === mostrada?.id ? 'border-primary' : 'border-transparent ring-1 ring-border hover:ring-foreground/30',
                   )}
                 >
-                  Versión {versiones.indexOf(v) + 1}
-                  {v.id === elegida && ' ✓'}
+                  {v.estado === 'lista' && v.imagen ? (
+                    <img src={v.imagen} alt="" className="size-full object-contain" />
+                  ) : v.estado === 'error' ? (
+                    <AlertTriangleIcon className="size-5 text-danger" />
+                  ) : (
+                    <Loader2Icon className={clsx('size-5 text-primary', v.estado === 'generando' ? 'animate-spin' : 'opacity-40')} />
+                  )}
+                  <span className="absolute bottom-0.5 start-0.5 rounded-sm bg-background/85 px-1 text-[10px] font-semibold">{numero(v)}</span>
+                  {v.id === elegida && (
+                    <span className="absolute end-0.5 top-0.5 flex size-4 items-center justify-center rounded-full bg-success text-success-foreground">
+                      <CheckIcon className="size-3 stroke-3" />
+                    </span>
+                  )}
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setAmpliada(null);
-                  setElegida(ampliadaVersion.id);
-                }}
-                className={clsx(
-                  'ml-2 rounded-md px-4 py-1.5 text-xs font-semibold',
-                  ampliadaVersion.id === elegida ? 'bg-success/30 text-success' : 'bg-success text-success-foreground',
-                )}
-              >
-                {ampliadaVersion.id === elegida ? '✓ Elegida' : 'Elegir esta versión'}
-              </button>
-            </>
-          }
-        />
-      )}
-    </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </Espacio>
   );
-}
-
-function Campo({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
-  return (
-    <label className="block text-xs text-muted-foreground">
-      <span className="mb-1 block">{etiqueta}</span>
-      {children}
-    </label>
-  );
-}
-
-function Icono({ estado }: { estado: 'listo' | 'generando' | 'pendiente' }) {
-  if (estado === 'listo') {
-    return (
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-success text-success-foreground">
-        <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M4.5 10.5l3.5 3.5 7.5-8" />
-        </svg>
-      </span>
-    );
-  }
-  if (estado === 'generando') return <span className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />;
-  return <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-[10px] text-muted-foreground">2</span>;
 }

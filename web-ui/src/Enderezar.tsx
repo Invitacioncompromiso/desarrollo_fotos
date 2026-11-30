@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { CropIcon } from 'lucide-react';
 
 import type { Captura } from './analysis';
+import { CabeceraPanel, CajaAjustada, Espacio, SeccionPanel } from './Espacio';
 import { Cuadrilatero, enderezar, esValido, tamanoSalida } from './perspectiva';
 
 /** Longest edge kept for the full-resolution result and the working copy. */
@@ -146,38 +147,89 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
   const activo = arrastrando !== null ? esquinas[arrastrando] : null;
 
   return (
-    <div aria-label="Enderezar foto" className="flex h-full min-h-0 flex-col bg-background text-foreground">
-      <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
-        <h2 className="text-sm font-semibold"><CropIcon className="me-1.5 inline size-4 align-[-3px]" />Enderezar foto</h2>
-        {captura?.es_foto && (
-          <span className="text-muted-foreground">
-            Foto de móvil · perspectiva {captura.perspectiva} · superficie {captura.superficie}
-            {captura.simetrico && ' · diseño simétrico'}
-          </span>
-        )}
-        {previo && (
-          <button type="button" onClick={onQuitar} className="ml-auto rounded-md border border-border px-3 py-1.5 hover:border-danger">
-            Quitar el enderezado (usar la foto tal cual)
-          </button>
-        )}
-      </header>
+    <div aria-label="Enderezar foto" className="h-full bg-background text-foreground">
+      <Espacio
+        panel={
+          <>
+            <CabeceraPanel icono={<CropIcon />} titulo="Enderezar foto">
+              {captura?.es_foto ? (
+                <>
+                  Foto de móvil · perspectiva {captura.perspectiva} · superficie {captura.superficie}
+                  {captura.simetrico && ' · diseño simétrico'}
+                </>
+              ) : (
+                'Pon el logo de frente antes de redibujarlo.'
+              )}
+            </CabeceraPanel>
 
-      <div className="grid min-h-0 flex-1 gap-3 overflow-auto p-3 lg:grid-cols-[1fr_minmax(300px,40%)]">
-        {/* Photo with the four draggable corners */}
-        <section className="flex min-h-0 flex-col">
-          <p className="mb-2 text-xs text-muted-foreground">
-            Arrastra los 4 puntos a las esquinas del logo (o del cartel/papel donde está). Si el logo no tiene esquinas, enmárcalo con un
-            rectángulo que, visto de frente, sea recto.
-          </p>
-          <div className="flex min-h-0 flex-1 items-center justify-center rounded-lg bg-card p-2">
+            <SeccionPanel>
+              <p className="text-xs text-muted-foreground">
+                Arrastra los 4 puntos a las esquinas del logo (o del cartel o papel donde está). Si el logo no tiene esquinas, enmárcalo con un
+                rectángulo que, visto de frente, sea recto.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-3 text-xs">
+                <button type="button" onClick={() => setEsquinas(sugeridas)} className="text-primary hover:underline">
+                  ↺ Esquinas sugeridas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEsquinas([{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 1000 }])}
+                  className="text-muted-foreground hover:underline"
+                >
+                  Toda la imagen
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] text-faint-foreground">Con el teclado: Tab a un punto y flechas (Mayús = más rápido).</p>
+            </SeccionPanel>
+
+            <SeccionPanel titulo="Resultado">
+              <div className="flex min-h-40 items-center justify-center rounded-md bg-white p-2 ring-1 ring-border">
+                {valido ? (
+                  <canvas ref={preview} className="max-h-64 max-w-full" />
+                ) : (
+                  <p className="px-3 text-center text-xs text-danger">
+                    Las esquinas se cruzan. Colócalas en orden: 1 arriba-izquierda, 2 arriba-derecha, 3 abajo-derecha, 4 abajo-izquierda.
+                  </p>
+                )}
+              </div>
+              <label className="mt-3 block text-xs">
+                <span className="flex justify-between">
+                  <span className="font-medium">Margen alrededor</span>
+                  <span className="font-mono text-muted-foreground">{Math.round(margen * 100)}%</span>
+                </span>
+                <input type="range" min={0} max={0.25} step={0.01} value={margen} onChange={(e) => setMargen(Number(e.target.value))} className="w-full accent-primary" />
+                <span className="text-muted-foreground">Amplía el resultado más allá de las esquinas para no cortar el logo.</span>
+              </label>
+              {captura && (captura.superficie === 'tela' || captura.superficie === 'curva') && (
+                <p className="mt-3 rounded-md border border-warning/40 bg-warning-muted px-3 py-2 text-xs text-warning">
+                  La superficie es {captura.superficie === 'tela' ? 'tela' : 'curva'}: enderezar corrige el ángulo, pero no las
+                  {captura.superficie === 'tela' ? ' arrugas' : ' curvas'}. El redibujo se encargará del resto; genera 3–4 versiones.
+                </p>
+              )}
+              {error && <p className="mt-3 text-xs text-danger">{error}</p>}
+            </SeccionPanel>
+
+            {previo && (
+              <SeccionPanel>
+                <button type="button" onClick={onQuitar} className="w-full rounded-md border border-border px-3 py-1.5 text-xs hover:border-danger hover:text-danger">
+                  Quitar el enderezado (usar la foto tal cual)
+                </button>
+              </SeccionPanel>
+            )}
+          </>
+        }
+      >
+        {/* Photo with the four draggable corners, as large as the canvas allows */}
+        {natural && (
+          <CajaAjustada ancho={natural.w} alto={natural.h} margen={28}>
             <div
               ref={zona}
-              className="relative touch-none select-none"
+              className="absolute inset-0 touch-none select-none"
               onPointerMove={mover}
               onPointerUp={() => setArrastrando(null)}
               onPointerCancel={() => setArrastrando(null)}
             >
-              <img src={fuenteUrl} alt="Foto original" draggable={false} className="block max-h-[70vh] max-w-full" />
+              <img src={fuenteUrl} alt="Foto original" draggable={false} className="block size-full rounded-sm shadow-sm" />
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
                 <polygon points={puntos} fill="rgba(139,92,246,0.15)" stroke={valido ? '#a78bfa' : '#f43f5e'} strokeWidth="0.4" vectorEffect="non-scaling-stroke" />
               </svg>
@@ -208,7 +260,7 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
                 </button>
               ))}
               {/* Loupe while dragging: corners need pixel precision on a phone photo. */}
-              {activo && natural && (
+              {activo && (
                 <div
                   className="pointer-events-none absolute z-10 h-32 w-32 overflow-hidden rounded-full border-2 border-success shadow-2xl"
                   style={{
@@ -225,51 +277,9 @@ const Enderezar = forwardRef<EnderezarRef, Props>(function Enderezar(
                 </div>
               )}
             </div>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-3 text-xs">
-            <button type="button" onClick={() => setEsquinas(sugeridas)} className="text-primary hover:underline">
-              ↺ Esquinas sugeridas
-            </button>
-            <button
-              type="button"
-              onClick={() => setEsquinas([{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 1000 }])}
-              className="text-muted-foreground hover:underline"
-            >
-              Toda la imagen
-            </button>
-            <span className="text-faint-foreground">Con el teclado: Tab a un punto y flechas (Mayús = más rápido).</span>
-          </div>
-        </section>
-
-        {/* Live result */}
-        <section className="flex min-h-0 flex-col">
-          <p className="mb-2 text-xs text-muted-foreground">Resultado (vista previa)</p>
-          <div className="flex min-h-[200px] flex-1 items-center justify-center rounded-lg bg-white p-2">
-            {valido ? (
-              <canvas ref={preview} className="max-h-[60vh] max-w-full" />
-            ) : (
-              <p className="px-6 text-center text-sm text-danger">
-                Las esquinas se cruzan. Colócalas en orden: 1 arriba-izquierda, 2 arriba-derecha, 3 abajo-derecha, 4 abajo-izquierda.
-              </p>
-            )}
-          </div>
-          <label className="mt-3 block text-xs">
-            <span className="flex justify-between">
-              <span>Margen alrededor</span>
-              <span className="font-mono text-muted-foreground">{Math.round(margen * 100)}%</span>
-            </span>
-            <input type="range" min={0} max={0.25} step={0.01} value={margen} onChange={(e) => setMargen(Number(e.target.value))} className="w-full accent-primary" />
-            <span className="text-muted-foreground">Amplía el resultado más allá de las esquinas para no cortar el logo.</span>
-          </label>
-          {captura && (captura.superficie === 'tela' || captura.superficie === 'curva') && (
-            <p className="mt-3 rounded-sm border border-warning/40 bg-warning-muted px-3 py-2 text-xs text-warning">
-              La superficie es {captura.superficie === 'tela' ? 'tela' : 'curva'}: enderezar corrige el ángulo, pero no las
-              {captura.superficie === 'tela' ? ' arrugas' : ' curvas'}. El redibujo se encargará del resto; genera 3–4 versiones.
-            </p>
-          )}
-          {error && <p className="mt-3 text-xs text-danger">{error}</p>}
-        </section>
-      </div>
+          </CajaAjustada>
+        )}
+      </Espacio>
     </div>
   );
 });

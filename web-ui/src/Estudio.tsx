@@ -728,132 +728,9 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
   const usaPincel = herramientaActiva === 'pincel' || herramientaActiva === 'borrador';
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
-      {/* ---------------------------------------------------- top bar */}
-      <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
-        <h2 className="mr-2 text-sm font-semibold">Estudio de limpieza</h2>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <Button variant="outline" size="icon-sm" onClick={deshacer} disabled={!puntero.current} title="Deshacer (Ctrl+Z)" aria-label="Deshacer">
-            <Undo2Icon />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            onClick={rehacer}
-            disabled={puntero.current >= historial.current.length}
-            title="Rehacer (Ctrl+Y)"
-            aria-label="Rehacer"
-          >
-            <Redo2Icon />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onPointerDown={() => setVerAntes(true)}
-            onPointerUp={() => setVerAntes(false)}
-            onPointerLeave={() => setVerAntes(false)}
-            title="Mantén pulsado (o la tecla A) para ver el redibujo sin limpiar"
-            className={clsx(verAntes && 'border-warning bg-warning/20')}
-          >
-            <EyeIcon />
-            Ver antes
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => void exportar()} disabled={!resultado}>
-            <DownloadIcon />
-            Exportar PNG
-          </Button>
-        </div>
-      </header>
-
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        {/* -------------------------------------------------- toolbar */}
-        <nav className="flex shrink-0 gap-1 border-b border-border p-1.5 md:flex-col md:border-b-0 md:border-r" aria-label="Herramientas">
-          {herramientas.map((h) => (
-            <button
-              key={h.id}
-              type="button"
-              title={`${h.nombre} (${h.tecla})`}
-              aria-label={h.nombre}
-              onClick={() => setHerramienta(h.id)}
-              className={clsx(
-                'flex h-10 w-10 items-center justify-center rounded-md transition focus-ring [&_svg]:size-[18px]',
-                herramientaActiva === h.id ? 'bg-brand-muted text-primary ring-1 ring-primary/60' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-              )}
-            >
-              {h.icono}
-            </button>
-          ))}
-          <div className="mx-1 my-1 h-px w-8 bg-muted md:mx-auto" />
-          <span
-            title={`Color activo: ${seleccion === 'fondo' ? 'Fondo' : paleta.find((c) => c.id === seleccion)?.nombre}`}
-            className="mx-auto h-8 w-8 rounded-md border-2 border-foreground/30"
-            style={{
-              background:
-                seleccion === 'fondo'
-                  ? 'repeating-conic-gradient(#94a3b8 0 25%, #f8fafc 0 50%) 0 0 / 10px 10px'
-                  : paleta.find((c) => c.id === seleccion)?.hex,
-            }}
-          />
-        </nav>
-
-        {/* -------------------------------------------------- canvas */}
-        <div
-          ref={visor}
-          onPointerDown={alPresionar}
-          onPointerMove={alMover}
-          onPointerUp={alSoltar}
-          onPointerCancel={alSoltar}
-          onPointerLeave={() => setCursor(null)}
-          className={clsx(
-            'relative min-h-[40vh] flex-1 touch-none overflow-hidden',
-            fondosVista[fondoVista],
-            herramientaActiva === 'mano' ? 'cursor-grab active:cursor-grabbing' : usaPincel ? 'cursor-none' : 'cursor-crosshair',
-          )}
-        >
-          {tamano && (
-            <canvas
-              ref={lienzo}
-              width={tamano.w}
-              height={tamano.h}
-              className="absolute left-0 top-0 origin-top-left shadow-2xl"
-              style={{
-                transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.s})`,
-                imageRendering: vista.s >= 3 ? 'pixelated' : 'auto',
-              }}
-            />
-          )}
-          {usaPincel && cursor && cursor.x >= 0 && (
-            <div
-              className="pointer-events-none absolute rounded-full border border-white mix-blend-difference"
-              style={{
-                width: pincel * vista.s,
-                height: pincel * vista.s,
-                left: cursor.px - (pincel * vista.s) / 2,
-                top: cursor.py - (pincel * vista.s) / 2,
-              }}
-            />
-          )}
-          {(procesando || !resultado) && (
-            <span className="pointer-events-none absolute right-3 top-3 flex items-center gap-2 rounded-sm bg-background/80 px-2 py-1 text-xs">
-              <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              Limpiando…
-            </span>
-          )}
-          {verAntes && (
-            <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-warning px-2 py-1 text-xs font-semibold text-warning-foreground">
-              ANTES (redibujo sin limpiar)
-            </span>
-          )}
-          {aislar !== null && !verAntes && (
-            <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-primary/90 px-2 py-1 text-xs font-semibold">
-              Aislando: {aislar === -1 ? 'Fondo' : paleta.find((c) => c.id === aislar)?.nombre}
-            </span>
-          )}
-          {error && <p className="absolute bottom-3 left-3 rounded-sm bg-danger-muted px-3 py-2 text-xs text-danger">{error}</p>}
-        </div>
-
+    <div className="flex h-full min-h-0 flex-col bg-background text-foreground md:flex-row">
         {/* -------------------------------------------------- side panel */}
-        <aside className="max-h-[45vh] w-full shrink-0 space-y-5 overflow-y-auto border-t border-border p-3 text-xs md:max-h-none md:w-80 md:border-l md:border-t-0">
+        <aside className="order-2 max-h-[48%] min-h-0 w-full shrink-0 space-y-5 overflow-y-auto overscroll-contain border-t border-border bg-card p-4 text-xs md:order-1 md:max-h-none md:w-[340px] md:border-r md:border-t-0 xl:w-[370px]">
           {herramientaActiva === 'varita' && (
             <Seccion titulo="Varita de fondo">
               <div className="flex items-center gap-2">
@@ -1115,6 +992,130 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
             )}
           </Seccion>
         </aside>
+      <div className="order-1 flex min-h-0 min-w-0 flex-1 flex-col md:order-2">
+      {/* ---------------------------------------------------- top bar */}
+      <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
+        <h2 className="mr-2 text-sm font-semibold">Estudio de limpieza</h2>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <Button variant="outline" size="icon-sm" onClick={deshacer} disabled={!puntero.current} title="Deshacer (Ctrl+Z)" aria-label="Deshacer">
+            <Undo2Icon />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            onClick={rehacer}
+            disabled={puntero.current >= historial.current.length}
+            title="Rehacer (Ctrl+Y)"
+            aria-label="Rehacer"
+          >
+            <Redo2Icon />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onPointerDown={() => setVerAntes(true)}
+            onPointerUp={() => setVerAntes(false)}
+            onPointerLeave={() => setVerAntes(false)}
+            title="Mantén pulsado (o la tecla A) para ver el redibujo sin limpiar"
+            className={clsx(verAntes && 'border-warning bg-warning/20')}
+          >
+            <EyeIcon />
+            Ver antes
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => void exportar()} disabled={!resultado}>
+            <DownloadIcon />
+            Exportar PNG
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        {/* -------------------------------------------------- toolbar */}
+        <nav className="flex shrink-0 gap-1 border-b border-border p-1.5 md:flex-col md:border-b-0 md:border-r" aria-label="Herramientas">
+          {herramientas.map((h) => (
+            <button
+              key={h.id}
+              type="button"
+              title={`${h.nombre} (${h.tecla})`}
+              aria-label={h.nombre}
+              onClick={() => setHerramienta(h.id)}
+              className={clsx(
+                'flex h-10 w-10 items-center justify-center rounded-md transition focus-ring [&_svg]:size-[18px]',
+                herramientaActiva === h.id ? 'bg-brand-muted text-primary ring-1 ring-primary/60' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+              )}
+            >
+              {h.icono}
+            </button>
+          ))}
+          <div className="mx-1 my-1 h-px w-8 bg-muted md:mx-auto" />
+          <span
+            title={`Color activo: ${seleccion === 'fondo' ? 'Fondo' : paleta.find((c) => c.id === seleccion)?.nombre}`}
+            className="mx-auto h-8 w-8 rounded-md border-2 border-foreground/30"
+            style={{
+              background:
+                seleccion === 'fondo'
+                  ? 'repeating-conic-gradient(#94a3b8 0 25%, #f8fafc 0 50%) 0 0 / 10px 10px'
+                  : paleta.find((c) => c.id === seleccion)?.hex,
+            }}
+          />
+        </nav>
+
+        {/* -------------------------------------------------- canvas */}
+        <div
+          ref={visor}
+          onPointerDown={alPresionar}
+          onPointerMove={alMover}
+          onPointerUp={alSoltar}
+          onPointerCancel={alSoltar}
+          onPointerLeave={() => setCursor(null)}
+          className={clsx(
+            'relative min-h-[40vh] flex-1 touch-none overflow-hidden',
+            fondosVista[fondoVista],
+            herramientaActiva === 'mano' ? 'cursor-grab active:cursor-grabbing' : usaPincel ? 'cursor-none' : 'cursor-crosshair',
+          )}
+        >
+          {tamano && (
+            <canvas
+              ref={lienzo}
+              width={tamano.w}
+              height={tamano.h}
+              className="absolute left-0 top-0 origin-top-left shadow-2xl"
+              style={{
+                transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.s})`,
+                imageRendering: vista.s >= 3 ? 'pixelated' : 'auto',
+              }}
+            />
+          )}
+          {usaPincel && cursor && cursor.x >= 0 && (
+            <div
+              className="pointer-events-none absolute rounded-full border border-white mix-blend-difference"
+              style={{
+                width: pincel * vista.s,
+                height: pincel * vista.s,
+                left: cursor.px - (pincel * vista.s) / 2,
+                top: cursor.py - (pincel * vista.s) / 2,
+              }}
+            />
+          )}
+          {(procesando || !resultado) && (
+            <span className="pointer-events-none absolute right-3 top-3 flex items-center gap-2 rounded-sm bg-background/80 px-2 py-1 text-xs">
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              Limpiando…
+            </span>
+          )}
+          {verAntes && (
+            <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-warning px-2 py-1 text-xs font-semibold text-warning-foreground">
+              ANTES (redibujo sin limpiar)
+            </span>
+          )}
+          {aislar !== null && !verAntes && (
+            <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-primary/90 px-2 py-1 text-xs font-semibold">
+              Aislando: {aislar === -1 ? 'Fondo' : paleta.find((c) => c.id === aislar)?.nombre}
+            </span>
+          )}
+          {error && <p className="absolute bottom-3 left-3 rounded-sm bg-danger-muted px-3 py-2 text-xs text-danger">{error}</p>}
+        </div>
+
       </div>
 
       {/* ---------------------------------------------------- status bar */}
@@ -1161,6 +1162,7 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
           </span>
         )}
       </footer>
+      </div>
     </div>
   );
 });

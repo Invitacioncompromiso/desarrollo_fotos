@@ -4,26 +4,31 @@ import {
   AlertTriangleIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
-  CameraIcon,
   CheckIcon,
   ChevronDownIcon,
   CloudIcon,
+  CropIcon,
+  DownloadIcon,
+  EraserIcon,
   EyeIcon,
   FocusIcon,
   FolderOpenIcon,
   ImageUpIcon,
   LightbulbIcon,
   Loader2Icon,
+  PenToolIcon,
   PlusIcon,
+  ScanSearchIcon,
   ShirtIcon,
   SlidersHorizontalIcon,
   SmartphoneIcon,
   UserIcon,
+  WandSparklesIcon,
   XIcon,
   ZoomInIcon,
 } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,7 +38,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Stepper } from '@/components/ui/stepper';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 
 import type { VectorizeReport, VectorizeRequest, VectorizeResponse } from './vectorizer.worker';
@@ -53,7 +57,8 @@ import {
   recuperarDelServidor,
 } from './proyectos';
 import RedrawPanel from './RedrawPanel';
-import Visor, { ImagenVisor } from './Visor';
+import Visor from './Visor';
+import { CabeceraPanel, Espacio, SeccionPanel } from './Espacio';
 import Estudio, { EstudioRef } from './Estudio';
 import Enderezar, { EnderezarRef, ResultadoEnderezado } from './Enderezar';
 import PanelAdmin from './admin/PanelAdmin';
@@ -173,8 +178,6 @@ export default function App() {
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [guiaAbierta, setGuiaAbierta] = useState(false);
-  const [visorAbierto, setVisorAbierto] = useState(false);
 
   const [analisis, setAnalisis] = useState<ResultadoAnalisis | null>(null);
   const [estadoAnalisis, setEstadoAnalisis] = useState<EstadoAnalisis>('sin-imagen');
@@ -573,18 +576,14 @@ export default function App() {
   const onEstadoEnderezar = useCallback((estado: { valido: boolean; aplicando: boolean }) => setEstadoEnderezar(estado), []);
   const onEstadoEstudio = useCallback(({ listo: l }: { listo: boolean }) => setEstudioListo(l), []);
 
-  // ---------------------------------------------------------------- viewer
+  // A confirmation (e.g. "project recovered") goes away by itself.
+  useEffect(() => {
+    if (!aviso) return;
+    const timer = window.setTimeout(() => setAviso(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [aviso]);
 
-  const imagenesVisor: ImagenVisor[] = [];
-  if (paso === 'vectorizar' && entrada) {
-    imagenesVisor.push({ titulo: entrada.titulo, src: entrada.url });
-    if (report) imagenesVisor.push({ titulo: 'SVG', svg: report.svg });
-  } else if (sourceUrl) {
-    imagenesVisor.push({ titulo: 'Original', src: sourceUrl });
-    if (enderezada) imagenesVisor.push({ titulo: 'Enderezada', src: enderezada.url });
-  }
-
-  // ---------------------------------------------------------------- bottom bar per step
+  // ---------------------------------------------------------------- actions of the current step (top bar)
 
   interface Accion {
     etiqueta: string;
@@ -654,319 +653,355 @@ export default function App() {
 
   // ---------------------------------------------------------------- render
 
-  const seccion = (id: Paso, extra = '') => clsx('absolute inset-0', paso === id ? extra : 'hidden');
+  const seccion = (id: Paso) => clsx('absolute inset-0', paso !== id && 'hidden');
+  const indicePaso = PASOS.findIndex((p) => p.id === paso);
 
   return (
-    <div className="flex h-dvh flex-col bg-background text-foreground">
-      {/* ---------------------------------------------- top bar */}
-      <header className="border-b border-border bg-card">
-        <div className="flex h-14 items-center gap-2 px-3 sm:gap-4 sm:px-5">
-          {/* Brand (neutral placeholder until the product has its own name and logo) */}
-          <button type="button" onClick={() => irA('subir')} className="flex shrink-0 items-center gap-2.5 rounded-md focus-ring" title="Inicio">
-            <MarcaApp />
-            <span className="hidden flex-col leading-none sm:flex">
-              <span className="text-sm font-semibold tracking-tight">Vectorizador</span>
-              <span className="mt-0.5 text-[11px] text-muted-foreground">Logos a vector, listos para imprimir</span>
+    <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+      {/* ---------------------------------------------- top bar: brand, project, step and its actions */}
+      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-card px-2 sm:gap-2 sm:px-3">
+        {/* Brand (neutral placeholder until the product has its own name and logo) */}
+        <button type="button" onClick={() => irA('subir')} className="flex shrink-0 items-center gap-2 rounded-md focus-ring" title="Inicio">
+          <MarcaApp />
+          <span className="hidden text-sm font-semibold tracking-tight xl:inline">Vectorizador</span>
+        </button>
+
+        <div className="mx-0.5 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
+
+        {/* Current project: switch between projects without going back to step 1 */}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="ghost" size="sm" className="min-w-0 max-w-[9rem] gap-2 px-2 sm:max-w-[14rem]">
+                <FolderOpenIcon className="text-muted-foreground" />
+                <span className="truncate">{file ? file.name : 'Sin proyecto'}</span>
+                <ChevronDownIcon className="text-muted-foreground" />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="start" className="w-72">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Proyectos recientes</DropdownMenuLabel>
+              {proyectos.length === 0 && <DropdownMenuItem disabled>Aún no hay proyectos</DropdownMenuItem>}
+              {proyectos.slice(0, 6).map((p) => (
+                <DropdownMenuItem key={p.id} disabled={p.id === proyectoId} onClick={() => void abrirProyecto(p.id)}>
+                  <span className="size-7 shrink-0 overflow-hidden rounded-sm border border-border bg-white">
+                    {p.miniatura && <img src={p.miniatura} alt="" className="size-full object-contain" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{p.nombre}</span>
+                    <span className="block text-xs text-muted-foreground">{fechaRelativa(p.actualizado)}</span>
+                  </span>
+                  {p.id === proyectoId && <CheckIcon className="size-3.5" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => irA('subir')}>
+              <PlusIcon />
+              Nuevo proyecto
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {file && <EstadoGuardado estado={guardado} />}
+
+        {/* Where we are, and what to do now */}
+        <div className="mx-2 hidden min-w-0 flex-1 items-baseline gap-2 md:flex">
+          <span className="shrink-0 text-xs text-muted-foreground">
+            Paso {indicePaso + 1} de {PASOS.length} · <span className="font-medium text-foreground">{PASOS[indicePaso]?.nombre}</span>
+          </span>
+          {pista && (
+            <span className="hidden truncate text-xs text-faint-foreground lg:inline" title={pista}>
+              {pista}
             </span>
-          </button>
+          )}
+        </div>
 
-          <div className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
+        <div className="ms-auto flex shrink-0 items-center gap-1.5 md:ms-0">
+          {atras && (
+            <Button variant="ghost" size="icon-sm" onClick={() => irA(atras!)} title="Paso anterior" aria-label="Paso anterior">
+              <ArrowLeftIcon />
+            </Button>
+          )}
+          {secundaria && (
+            <Button variant="outline" size="sm" className="hidden sm:inline-flex" onClick={secundaria.onClick} disabled={secundaria.disabled}>
+              {secundaria.etiqueta}
+            </Button>
+          )}
+          {principal && (
+            <Button size="sm" onClick={principal.onClick} disabled={principal.disabled}>
+              {/* Labels end with "→" to mean "next step"; that becomes an icon. */}
+              {principal.etiqueta.replace(/\s*→$/, '')}
+              {principal.etiqueta.endsWith('→') && <ArrowRightIcon />}
+            </Button>
+          )}
+        </div>
 
-          {/* Current project: switch between projects without going back to step 1 */}
+        <div className="mx-0.5 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          {esAdminReal && verComoCliente && (
+            <button
+              type="button"
+              onClick={() => setVerComoCliente(false)}
+              title="Estás viendo la web como un cliente. Clic para volver a la vista de administrador."
+              className="me-1 hidden items-center gap-1.5 rounded-full border border-primary/50 bg-brand-muted px-2.5 py-1 text-xs text-primary focus-ring sm:flex"
+            >
+              <EyeIcon className="size-3.5" />
+              Vista de cliente
+              <XIcon className="size-3" />
+            </button>
+          )}
+          <span className="hidden sm:contents">
+            <ThemeToggle variant="dropdown" />
+          </span>
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <Button variant="ghost" size="sm" className="min-w-0 max-w-[16rem] gap-2 px-2">
-                  <FolderOpenIcon className="text-muted-foreground" />
-                  <span className="truncate">{file ? file.name : 'Sin proyecto'}</span>
-                  <ChevronDownIcon className="text-muted-foreground" />
+                <Button variant="ghost" size="icon" aria-label="Menú de usuario" className="rounded-full">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-brand-muted text-xs font-semibold text-primary">
+                    <UserIcon className="size-4" />
+                  </span>
                 </Button>
               }
             />
-            <DropdownMenuContent align="start" className="w-72">
+            <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuGroup>
-                <DropdownMenuLabel>Proyectos recientes</DropdownMenuLabel>
-                {proyectos.length === 0 && <DropdownMenuItem disabled>Aún no hay proyectos</DropdownMenuItem>}
-                {proyectos.slice(0, 6).map((p) => (
-                  <DropdownMenuItem key={p.id} disabled={p.id === proyectoId} onClick={() => void abrirProyecto(p.id)}>
-                    <span className="size-7 shrink-0 overflow-hidden rounded-sm border border-border bg-white">
-                      {p.miniatura && <img src={p.miniatura} alt="" className="size-full object-contain" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{p.nombre}</span>
-                      <span className="block text-xs text-muted-foreground">{fechaRelativa(p.actualizado)}</span>
-                    </span>
-                    {p.id === proyectoId && <CheckIcon className="size-3.5" />}
-                  </DropdownMenuItem>
-                ))}
+                <DropdownMenuLabel>Mi cuenta</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => irA('subir')}>
+                  <FolderOpenIcon />
+                  Mis proyectos
+                </DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => irA('subir')}>
-                <PlusIcon />
-                Nuevo proyecto
+              <DropdownMenuItem onClick={() => (window.location.hash = '#/admin')}>
+                <SlidersHorizontalIcon />
+                Panel de desarrollador
+                {esAdminReal && <span className="ms-auto text-xs text-muted-foreground">admin</span>}
               </DropdownMenuItem>
+              {esAdminReal && (
+                <DropdownMenuItem onClick={() => setVerComoCliente((v) => !v)}>
+                  <EyeIcon />
+                  Ver como cliente
+                  {verComoCliente && <CheckIcon className="ms-auto size-3.5" />}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
-
-          {file && <EstadoGuardado estado={guardado} />}
-
-          <div className="ms-auto flex items-center gap-1">
-            {esAdminReal && verComoCliente && (
-              <button
-                type="button"
-                onClick={() => setVerComoCliente(false)}
-                title="Estás viendo la web como un cliente. Clic para volver a la vista de administrador."
-                className="me-1 flex items-center gap-1.5 rounded-full border border-primary/50 bg-brand-muted px-2.5 py-1 text-xs text-primary focus-ring"
-              >
-                <EyeIcon className="size-3.5" />
-                Vista de cliente
-                <XIcon className="size-3" />
-              </button>
-            )}
-            <ThemeToggle variant="dropdown" />
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button variant="ghost" size="icon" aria-label="Menú de usuario" className="rounded-full">
-                    <span className="flex size-7 items-center justify-center rounded-full bg-brand-muted text-xs font-semibold text-primary">
-                      <UserIcon className="size-4" />
-                    </span>
-                  </Button>
-                }
-              />
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Mi cuenta</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={() => irA('subir')}>
-                    <FolderOpenIcon />
-                    Mis proyectos
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => (window.location.hash = '#/admin')}>
-                  <SlidersHorizontalIcon />
-                  Panel de desarrollador
-                  {esAdminReal && <span className="ms-auto text-xs text-muted-foreground">admin</span>}
-                </DropdownMenuItem>
-                {esAdminReal && (
-                  <DropdownMenuItem onClick={() => setVerComoCliente((v) => !v)}>
-                    <EyeIcon />
-                    Ver como cliente
-                    {verComoCliente && <CheckIcon className="ms-auto size-3.5" />}
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-
-        {/* The wizard's steps, on their own strip */}
-        <div className="border-t border-border px-3 py-3 sm:px-5">
-          <Stepper
-            className="mx-auto max-w-5xl"
-            size="sm"
-            steps={PASOS.map((p) => ({
-              id: p.id,
-              title: p.nombre,
-              optional: p.id === 'enderezar' && !(listo && fotoEnAngulo),
-            }))}
-            activeStep={PASOS.findIndex((p) => p.id === paso)}
-            completedSteps={PASOS.map((p, i) => (hecho(p.id) || (disponible(p.id) && PASOS.findIndex((q) => q.id === paso) > i) ? i : -1)).filter(
-              (i) => i >= 0,
-            )}
-            clickable="completed"
-            onStepClick={(i) => {
-              if (disponible(PASOS[i].id)) irA(PASOS[i].id);
-            }}
-          />
         </div>
       </header>
 
-      {error && (
-        <div role="alert" className="flex items-center gap-3 border-b border-danger/30 bg-danger-muted px-4 py-2 text-sm text-danger">
-          <AlertTriangleIcon className="size-4 shrink-0" />
-          <span className="flex-1">{error}</span>
-          <Button variant="ghost" size="icon-sm" onClick={() => setError(null)} aria-label="Cerrar aviso">
-            <XIcon />
-          </Button>
-        </div>
-      )}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        {/* ---------------------------------------------- steps rail (bottom bar on a phone) */}
+        <nav
+          aria-label="Pasos"
+          className="order-last flex shrink-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:order-first md:w-[76px] md:flex-col md:gap-1 md:border-t-0 md:border-r md:py-2"
+        >
+          {PASOS.map((p, i) => {
+            const actual = p.id === paso;
+            const puede = disponible(p.id);
+            const completo = hecho(p.id) || (puede && indicePaso > i);
+            const opcional = p.id === 'enderezar' && !(listo && fotoEnAngulo);
+            return (
+              <button
+                key={p.id}
+                type="button"
+                disabled={!puede}
+                aria-current={actual ? 'step' : undefined}
+                onClick={() => irA(p.id)}
+                title={!puede ? 'Aún no disponible' : opcional ? `${p.nombre} (opcional)` : p.nombre}
+                className={clsx(
+                  'relative flex flex-1 flex-col items-center gap-1 rounded-lg px-0.5 py-2 text-[10px] font-medium leading-none transition focus-ring md:mx-1.5 md:flex-none md:py-2.5',
+                  actual
+                    ? 'bg-brand-muted text-primary'
+                    : puede
+                      ? 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                      : 'cursor-not-allowed text-faint-foreground opacity-50',
+                )}
+              >
+                {actual && <span className="absolute inset-y-2 -start-1.5 hidden w-1 rounded-full bg-primary md:block" aria-hidden="true" />}
+                <span className="relative [&_svg]:size-5" aria-hidden="true">
+                  {ICONOS_PASO[p.id]}
+                  {completo && !actual && (
+                    <span className="absolute -end-1.5 -top-1 flex size-3.5 items-center justify-center rounded-full bg-success text-success-foreground ring-2 ring-card">
+                      <CheckIcon className="size-2.5! stroke-3" />
+                    </span>
+                  )}
+                </span>
+                <span>{p.nombre}</span>
+                {opcional && <span className="hidden text-[9px] font-normal text-faint-foreground md:block">opcional</span>}
+              </button>
+            );
+          })}
+        </nav>
 
-      {aviso && (
-        <div role="status" className="flex items-center gap-3 border-b border-success/30 bg-success-muted px-4 py-2 text-sm text-success">
-          <CheckIcon className="size-4 shrink-0" />
-          <span className="flex-1">{aviso}</span>
-          <Button variant="ghost" size="icon-sm" onClick={() => setAviso(null)} aria-label="Cerrar aviso">
-            <XIcon />
-          </Button>
-        </div>
-      )}
-
-      {/* ---------------------------------------------- the current step */}
-      <main className="relative min-h-0 flex-1">
-        {/* 1. Subir */}
-        <section className={seccion('subir', 'overflow-auto')}>
-          <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-4 py-8">
-            <h2 className="mb-1 text-2xl font-semibold">Sube tu imagen</h2>
-            <p className="mb-6 text-sm text-muted-foreground">Un logo, un icono o una foto de móvil. Primero la analizaremos para entender bien su diseño.</p>
-            <label
-              onDragOver={(event) => {
-                event.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={onDrop}
-              className={clsx(
-                'flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition',
-                dragging ? 'border-primary bg-primary/10' : 'border-border hover:border-foreground/30',
-                sourceUrl ? 'min-h-[260px]' : 'min-h-[320px]',
-              )}
-            >
-              <input type="file" accept="image/*" className="hidden" onChange={onFileInput} />
-              {sourceUrl ? (
+        {/* ---------------------------------------------- the current step */}
+        <main className="relative min-h-0 min-w-0 flex-1">
+          {/* 1. Subir: the whole step is a drop target */}
+          <section
+            className={seccion('subir')}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+            }}
+            onDrop={onDrop}
+          >
+            <Espacio
+              panel={
                 <>
-                  <img src={sourceUrl} alt="Imagen subida" className="max-h-[300px] max-w-full rounded-sm object-contain" />
-                  <span className="mt-3 text-sm font-medium">{file?.name}</span>
-                  <span className="mt-1 text-xs text-primary">Haz clic o arrastra otra para cambiarla</span>
+                  <CabeceraPanel icono={<ImageUpIcon />} titulo="Sube tu imagen">
+                    Un logo, un icono o una foto de móvil. Primero la analizaremos para entender bien su diseño.
+                  </CabeceraPanel>
+                  <SeccionPanel>
+                    <label className={clsx(buttonVariants({ variant: file ? 'outline' : 'default' }), 'w-full cursor-pointer')}>
+                      <input type="file" accept="image/*" className="sr-only" onChange={onFileInput} />
+                      <ImageUpIcon />
+                      {file ? 'Cambiar imagen' : 'Elegir imagen'}
+                    </label>
+                    {file && <p className="mt-2 truncate text-xs text-muted-foreground" title={file.name}>{file.name}</p>}
+                  </SeccionPanel>
+                  <SeccionPanel titulo="¿Es una foto de móvil?">
+                    <ConsejosFoto />
+                  </SeccionPanel>
+                  {proyectos.length > 0 && (
+                    <SeccionPanel titulo="Mis proyectos">
+                      <p className="mb-2 text-xs text-muted-foreground">Todo se guarda solo. Ábrelos para seguir donde lo dejaste.</p>
+                      <ul className="space-y-1.5">
+                        {proyectos.map((p) => (
+                          <li
+                            key={p.id}
+                            className={clsx(
+                              'group flex items-center gap-2 rounded-lg border p-1.5 transition',
+                              p.id === proyectoId ? 'border-primary/70 bg-brand-muted/40' : 'border-border hover:border-foreground/30',
+                            )}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void abrirProyecto(p.id)}
+                              disabled={p.id === proyectoId}
+                              className="flex min-w-0 flex-1 items-center gap-2.5 text-left disabled:cursor-default"
+                              title={p.id === proyectoId ? 'Es el proyecto abierto' : 'Abrir y continuar'}
+                            >
+                              <span className="size-11 shrink-0 overflow-hidden rounded-sm border border-border bg-white">
+                                {p.miniatura && <img src={p.miniatura} alt="" className="size-full object-contain" />}
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-medium">{p.nombre}</span>
+                                <span className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+                                  {fechaRelativa(p.actualizado)}
+                                  {p.analizado && <span className="rounded-sm bg-success/10 px-1 text-success">Analizado</span>}
+                                  {p.redibujos > 0 && (
+                                    <span className="rounded-sm bg-primary/10 px-1 text-primary">
+                                      {p.redibujos} redibujo{p.redibujos === 1 ? '' : 's'}
+                                    </span>
+                                  )}
+                                  {esAdmin && p.gastoUsd > 0 && <span className="rounded-sm bg-muted px-1">{p.gastoUsd.toFixed(3)} $</span>}
+                                </span>
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void eliminarProyecto(p)}
+                              className="self-start p-1 text-faint-foreground opacity-0 transition hover:text-danger group-hover:opacity-100 focus:opacity-100"
+                              aria-label={`Borrar el proyecto ${p.nombre}`}
+                              title="Borrar de este navegador"
+                            >
+                              <XIcon className="size-3.5" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </SeccionPanel>
+                  )}
                 </>
+              }
+            >
+              {sourceUrl ? (
+                <Visor incrustado activo={paso === 'subir'} imagenes={[{ titulo: 'Original', src: sourceUrl }]} />
               ) : (
-                <>
-                  <span className="flex size-14 items-center justify-center rounded-full bg-brand-muted text-primary" aria-hidden="true">
-                    <ImageUpIcon className="size-7" />
+                <label
+                  className={clsx(
+                    'absolute inset-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed bg-card p-6 text-center transition sm:inset-6',
+                    dragging ? 'border-primary bg-primary/10' : 'border-border hover:border-foreground/30',
+                  )}
+                >
+                  <input type="file" accept="image/*" className="sr-only" onChange={onFileInput} />
+                  <span className="flex size-16 items-center justify-center rounded-full bg-brand-muted text-primary" aria-hidden="true">
+                    <ImageUpIcon className="size-8" />
                   </span>
-                  <span className="mt-4 text-base font-medium">Arrastra aquí tu logo o foto</span>
+                  <span className="mt-4 text-lg font-medium">Arrastra aquí tu logo o foto</span>
                   <span className="mt-1 text-sm text-muted-foreground">o haz clic para elegirla</span>
                   <span className="mt-3 text-xs text-muted-foreground">PNG, JPG, WebP… cualquier formato que lea tu navegador</span>
-                </>
+                </label>
               )}
-            </label>
-            <button
-              type="button"
-              onClick={() => setGuiaAbierta(true)}
-              className="mt-4 flex items-center gap-1.5 self-center rounded-sm text-sm text-primary hover:underline focus-ring"
-            >
-              <CameraIcon className="size-4" />
-              ¿Es una foto de móvil? Cómo hacerla bien
-            </button>
-
-            {proyectos.length > 0 && (
-              <div className="mt-10">
-                <h3 className="mb-1 text-sm font-semibold">Mis proyectos</h3>
-                <p className="mb-3 text-xs text-muted-foreground">
-                  Todo se guarda solo. Ábrelos para seguir donde lo dejaste.
-                </p>
-                <ul className="grid gap-3 sm:grid-cols-2">
-                  {proyectos.map((p) => (
-                    <li
-                      key={p.id}
-                      className={clsx(
-                        'group flex gap-3 rounded-lg border bg-card p-2 transition',
-                        p.id === proyectoId ? 'border-primary/70' : 'border-border hover:border-foreground/30',
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => void abrirProyecto(p.id)}
-                        disabled={p.id === proyectoId}
-                        className="flex min-w-0 flex-1 gap-3 text-left disabled:cursor-default"
-                        title={p.id === proyectoId ? 'Es el proyecto abierto' : 'Abrir y continuar'}
-                      >
-                        <span className="h-16 w-16 shrink-0 overflow-hidden rounded-sm bg-white">
-                          {p.miniatura && <img src={p.miniatura} alt="" className="h-full w-full object-contain" />}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-medium">{p.nombre}</span>
-                          <span className="block text-xs text-muted-foreground">{fechaRelativa(p.actualizado)}</span>
-                          <span className="mt-1 flex flex-wrap gap-1 text-[11px]">
-                            {p.analizado && <span className="rounded-sm bg-success/10 px-1.5 text-success">Analizado</span>}
-                            {p.redibujos > 0 && (
-                              <span className="rounded-sm bg-primary/10 px-1.5 text-primary">
-                                {p.redibujos} redibujo{p.redibujos === 1 ? '' : 's'}
-                              </span>
-                            )}
-                            {esAdmin && p.gastoUsd > 0 && <span className="rounded-sm bg-muted px-1.5 text-muted-foreground">{p.gastoUsd.toFixed(3)} $</span>}
-                            {p.id === proyectoId && <span className="rounded-sm bg-primary/20 px-1.5 text-primary">Abierto</span>}
-                          </span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void eliminarProyecto(p)}
-                        className="self-start px-1 text-faint-foreground opacity-0 transition hover:text-danger group-hover:opacity-100 focus:opacity-100"
-                        aria-label={`Borrar el proyecto ${p.nombre}`}
-                        title="Borrar de este navegador"
-                      >
-                        <XIcon className="size-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* 2. Analizar (kept mounted so the report survives navigation) */}
-        <section className={seccion('analizar', 'overflow-auto')}>
-          <div className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-            <Pane title="Imagen">
-              {sourceUrl ? (
-                // Sized to the image, so the analysis' normalised boxes map onto it.
-                <div className="relative inline-block cursor-zoom-in overflow-hidden" onClick={() => setVisorAbierto(true)} title="Ampliar">
-                  <span className="pointer-events-none absolute bottom-2 right-2 z-10 rounded-sm bg-background/80 px-1.5 py-0.5 text-xs"><ZoomInIcon className="size-3.5" /></span>
-                  <img src={sourceUrl} alt="Imagen a analizar" className="block max-h-[60vh] max-w-full" />
-                  {analisis && resaltado && (
-                    <Marca
-                      caja={
-                        resaltado.tipo === 'e'
-                          ? analisis.analisis.elementos[resaltado.indice]?.caja
-                          : analisis.analisis.textos[resaltado.indice]?.caja
-                      }
-                    />
-                  )}
+              {dragging && sourceUrl && (
+                <div className="pointer-events-none absolute inset-3 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-primary/10 text-sm font-medium text-primary sm:inset-6">
+                  Suelta para cambiar la imagen
                 </div>
-              ) : (
-                <Empty>Aún no hay imagen</Empty>
               )}
-            </Pane>
-            <AnalysisPanel
-              file={file}
-              resultado={analisis}
-              setResultado={setAnalisis}
-              estado={estadoAnalisis}
-              setEstado={setEstadoAnalisis}
-              setResaltado={setResaltado}
-              onUsarColores={(cantidad) => setOptions((prev) => ({ ...prev, colors: Math.max(2, Math.min(32, cantidad)) }))}
-              onEnderezar={() => irA('enderezar')}
-              iniciar={pedidoAnalisis}
-              proyecto={proyectoId}
-              esAdmin={esAdmin}
-            />
-          </div>
-        </section>
-
-        {/* 3. Enderezar (mounted only while on screen; the result is kept) */}
-        {paso === 'enderezar' && file && sourceUrl && (
-          <section className="absolute inset-0">
-            <Enderezar
-              ref={enderezarRef}
-              file={file}
-              fuenteUrl={sourceUrl}
-              captura={captura}
-              previo={enderezada}
-              onEstado={onEstadoEnderezar}
-              onAplicar={(resultado) => {
-                setEnderezada(resultado);
-                irA('redibujar');
-              }}
-              onQuitar={() => setEnderezada(null)}
-            />
+            </Espacio>
           </section>
-        )}
 
-        {/* 4. Redibujar (kept mounted: generations keep running in the background) */}
-        <section className={seccion('redibujar', 'overflow-auto')}>
-          <div className="mx-auto max-w-6xl p-4">
+          {/* 2. Analizar (kept mounted so the report survives navigation) */}
+          <section className={seccion('analizar')}>
+            <Espacio
+              panel={
+                <AnalysisPanel
+                  file={file}
+                  resultado={analisis}
+                  setResultado={setAnalisis}
+                  estado={estadoAnalisis}
+                  setEstado={setEstadoAnalisis}
+                  setResaltado={setResaltado}
+                  onUsarColores={(cantidad) => setOptions((prev) => ({ ...prev, colors: Math.max(2, Math.min(32, cantidad)) }))}
+                  onEnderezar={() => irA('enderezar')}
+                  iniciar={pedidoAnalisis}
+                  proyecto={proyectoId}
+                  esAdmin={esAdmin}
+                />
+              }
+            >
+              <Visor
+                incrustado
+                activo={paso === 'analizar'}
+                imagenes={sourceUrl ? [{ titulo: 'Original', src: sourceUrl }] : []}
+                vacio="Aún no hay imagen"
+                capa={
+                  analisis && resaltado ? (
+                    <Marca
+                      caja={resaltado.tipo === 'e' ? analisis.analisis.elementos[resaltado.indice]?.caja : analisis.analisis.textos[resaltado.indice]?.caja}
+                    />
+                  ) : null
+                }
+              />
+            </Espacio>
+          </section>
+
+          {/* 3. Enderezar (mounted only while on screen; the result is kept) */}
+          {paso === 'enderezar' && file && sourceUrl && (
+            <section className="absolute inset-0">
+              <Enderezar
+                ref={enderezarRef}
+                file={file}
+                fuenteUrl={sourceUrl}
+                captura={captura}
+                previo={enderezada}
+                onEstado={onEstadoEnderezar}
+                onAplicar={(resultado) => {
+                  setEnderezada(resultado);
+                  irA('redibujar');
+                }}
+                onQuitar={() => setEnderezada(null)}
+              />
+            </section>
+          )}
+
+          {/* 4. Redibujar (kept mounted: generations keep running in the background) */}
+          <section className={seccion('redibujar')}>
             <RedrawPanel
               file={file}
               originalUrl={enderezada?.url ?? sourceUrl}
@@ -974,181 +1009,191 @@ export default function App() {
               onEnderezar={() => irA('enderezar')}
               proyecto={proyectoId}
               esAdmin={esAdmin}
+              activo={paso === 'redibujar'}
               analisis={listo ? analisis : null}
               versiones={versiones}
               setVersiones={setVersiones}
               elegida={elegida}
               setElegida={setElegida}
             />
-          </div>
-        </section>
-
-        {/* 5. Limpiar (kept mounted so Studio edits survive going back and forth) */}
-        {elegidaImagen && (
-          <section className={seccion('limpiar')}>
-            <Estudio
-              // A different version starts a fresh Studio.
-              key={elegida}
-              ref={estudioRef}
-              imagen={elegidaImagen}
-              analisis={analisis?.analisis ?? null}
-              activo={paso === 'limpiar'}
-              onEstado={onEstadoEstudio}
-              onContinuar={(png, colores) => void irAVectorizar(png, URL.createObjectURL(png), 'Imagen limpia', 'limpia', colores)}
-            />
           </section>
-        )}
 
-        {/* 6. Vectorizar */}
-        <section className={seccion('vectorizar', 'overflow-auto')}>
-          {entrada && (
-            <div className="mx-auto max-w-7xl space-y-4 p-4">
-              {entrada.raster.width !== entrada.originalWidth && (
-                <p className="rounded-md border border-warning/40 bg-warning-muted px-4 py-2 text-xs text-warning">
-                  Reducida de {entrada.originalWidth}×{entrada.originalHeight} a {entrada.raster.width}×{entrada.raster.height}: por encima de{' '}
-                  {MAX_DIMENSION}px no cabe en la memoria de WebAssembly.
-                </p>
-              )}
-              <div className="grid gap-4 md:grid-cols-2">
-                <Pane title={entrada.titulo}>
-                  <img
-                    src={entrada.url}
-                    alt={entrada.titulo}
-                    onClick={() => setVisorAbierto(true)}
-                    className="max-h-[55vh] max-w-full cursor-zoom-in object-contain"
-                  />
-                </Pane>
-                <Pane title={busy ? 'SVG · vectorizando…' : 'SVG'}>
-                  {report ? (
-                    <div
-                      onClick={() => setVisorAbierto(true)}
-                      title="Ampliar y comparar"
-                      className="w-full cursor-zoom-in [&>svg]:h-auto [&>svg]:max-h-[55vh] [&>svg]:w-full"
-                      // Our own engine's output: no scripts, no external references.
-                      dangerouslySetInnerHTML={{ __html: report.svg }}
-                    />
-                  ) : (
-                    <Empty>{busy ? 'Trabajando…' : 'Nada que mostrar'}</Empty>
+          {/* 5. Limpiar (kept mounted so Studio edits survive going back and forth) */}
+          {elegidaImagen && (
+            <section className={seccion('limpiar')}>
+              <Estudio
+                // A different version starts a fresh Studio.
+                key={elegida}
+                ref={estudioRef}
+                imagen={elegidaImagen}
+                analisis={analisis?.analisis ?? null}
+                activo={paso === 'limpiar'}
+                onEstado={onEstadoEstudio}
+                onContinuar={(png, colores) => void irAVectorizar(png, URL.createObjectURL(png), 'Imagen limpia', 'limpia', colores)}
+              />
+            </section>
+          )}
+
+          {/* 6. Vectorizar */}
+          <section className={seccion('vectorizar')}>
+            <Espacio
+              panel={
+                <>
+                  <CabeceraPanel icono={<PenToolIcon />} titulo="Vectorizar">
+                    {busy ? 'Vectorizando…' : report ? 'Revisa el resultado y descarga el SVG.' : 'Preparando el trazado…'}
+                  </CabeceraPanel>
+                  {entrada && (
+                    <>
+                      <SeccionPanel>
+                        <Button className="w-full" onClick={descargar} disabled={!report}>
+                          <DownloadIcon />
+                          {descargado ? 'Descargar SVG otra vez' : 'Descargar SVG'}
+                        </Button>
+                        {entrada.raster.width !== entrada.originalWidth && (
+                          <p className="mt-2 rounded-md border border-warning/40 bg-warning-muted px-3 py-2 text-xs text-warning">
+                            Reducida de {entrada.originalWidth}×{entrada.originalHeight} a {entrada.raster.width}×{entrada.raster.height} para poder
+                            trazarla.
+                          </p>
+                        )}
+                      </SeccionPanel>
+                      {report && (
+                        <SeccionPanel titulo="Resultado">
+                          <div className="grid grid-cols-2 gap-2">
+                            <Stat label="Formas" value={String(report.shapes)} />
+                            <Stat label="Nodos" value={report.nodes.toLocaleString()} />
+                            <Stat label="Precisión" value={report.accuracy.toFixed(4)} />
+                            <Stat label="Tamaño" value={formatBytes(report.svg.length)} />
+                            {esAdmin && <Stat label="Primitivas" value={`${report.circles}c ${report.ellipses}e ${report.rects}r`} />}
+                            {esAdmin && <Stat label="Tiempo" value={elapsedMs === null ? '—' : `${Math.round(elapsedMs)} ms`} />}
+                          </div>
+                        </SeccionPanel>
+                      )}
+                      <SeccionPanel titulo="Ajustes del trazado">
+                        <div className="space-y-4">
+                          <label className="block text-sm">
+                            <span className="font-medium">Tipo de trazado</span>
+                            <select
+                              value={options.mode}
+                              onChange={(event) => {
+                                const modo = modos.find((m) => m.id === event.target.value)!;
+                                setOptions((prev) => ({ ...prev, ...modo.opciones, mode: modo.id }));
+                              }}
+                              className="mt-1 w-full rounded-md border border-input bg-card px-2 py-1.5 text-sm"
+                            >
+                              {modos.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {m.nombre}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <Slider
+                            label="Colores"
+                            value={options.colors}
+                            min={2}
+                            max={32}
+                            step={1}
+                            format={(value) => String(value)}
+                            hint="Máximo de colores. Si vienes de Limpiar, ya está ajustado a tu paleta."
+                            onChange={(colors) => setOptions((prev) => ({ ...prev, colors }))}
+                          />
+                          <Slider
+                            label="Detalle"
+                            value={options.detail}
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            format={(value) => value.toFixed(2)}
+                            hint="Cuánta estructura pequeña conservar."
+                            onChange={(detail) => setOptions((prev) => ({ ...prev, detail }))}
+                          />
+                          <Slider
+                            label="Suavidad"
+                            value={options.smoothness}
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            format={(value) => value.toFixed(2)}
+                            hint="Más alto = curvas más suaves y menos esquinas."
+                            onChange={(smoothness) => setOptions((prev) => ({ ...prev, smoothness }))}
+                          />
+                          <Slider
+                            label="Tolerancia"
+                            value={options.tolerance}
+                            min={0.1}
+                            max={10}
+                            step={0.1}
+                            format={(value) => `${value.toFixed(1)} (~${(value * 0.25).toFixed(2)}px)`}
+                            hint="Error geométrico máximo: más alto = menos nodos."
+                            onChange={(tolerance) => setOptions((prev) => ({ ...prev, tolerance }))}
+                          />
+                        </div>
+                        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+                          La precisión compara el SVG con la imagen trazada. Léela junto al número de nodos: menos nodos = archivo más limpio para
+                          editar.
+                        </p>
+                      </SeccionPanel>
+                    </>
                   )}
-                </Pane>
-              </div>
+                </>
+              }
+            >
+              <Visor
+                incrustado
+                activo={paso === 'vectorizar'}
+                imagenes={entrada ? [{ titulo: entrada.titulo, src: entrada.url }, ...(report ? [{ titulo: 'SVG', svg: report.svg }] : [])] : []}
+                vacio="Nada que mostrar todavía"
+              />
+              {busy && (
+                <span className="pointer-events-none absolute bottom-4 right-4 z-10 flex items-center gap-2 rounded-md bg-card px-3 py-1.5 text-xs shadow-md ring-1 ring-border">
+                  <Loader2Icon className="size-3.5 animate-spin text-primary" />
+                  Vectorizando…
+                </span>
+              )}
+            </Espacio>
+          </section>
 
-              {report && (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                  <Stat label="Formas" value={String(report.shapes)} />
-                  <Stat label="Nodos" value={report.nodes.toLocaleString()} />
-                  <Stat label="Primitivas" value={`${report.circles}c ${report.ellipses}e ${report.rects}r`} />
-                  <Stat label="Precisión" value={report.accuracy.toFixed(5)} />
-                  <Stat label="Tamaño SVG" value={formatBytes(report.svg.length)} />
-                  <Stat label="Tiempo" value={elapsedMs === null ? '—' : `${Math.round(elapsedMs)} ms`} />
+          {/* Messages float over the work instead of pushing it down */}
+          {(error || aviso) && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-4">
+              {error && (
+                <div role="alert" className="pointer-events-auto flex w-full max-w-xl items-center gap-3 rounded-lg border border-danger/30 bg-danger-muted px-4 py-2.5 text-sm text-danger shadow-lg">
+                  <AlertTriangleIcon className="size-4 shrink-0" />
+                  <span className="flex-1">{error}</span>
+                  <Button variant="ghost" size="icon-sm" onClick={() => setError(null)} aria-label="Cerrar aviso">
+                    <XIcon />
+                  </Button>
                 </div>
               )}
-
-              <details className="rounded-lg border border-border bg-card p-4">
-                <summary className="cursor-pointer text-sm font-semibold">Ajustes avanzados del trazado</summary>
-                <div className="mt-4 grid gap-5 md:grid-cols-2">
-                  <label className="block text-sm">
-                    <span className="font-medium">Tipo de trazado</span>
-                    <select
-                      value={options.mode}
-                      onChange={(event) => {
-                        const modo = modos.find((m) => m.id === event.target.value)!;
-                        setOptions((prev) => ({ ...prev, ...modo.opciones, mode: modo.id }));
-                      }}
-                      className="mt-1 w-full rounded-sm border border-border bg-card px-2 py-1.5 text-sm"
-                    >
-                      {modos.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Slider
-                    label="Colores"
-                    value={options.colors}
-                    min={2}
-                    max={32}
-                    step={1}
-                    format={(value) => String(value)}
-                    hint="Máximo de colores. Si vienes del Estudio, ya está ajustado a tu paleta."
-                    onChange={(colors) => setOptions((prev) => ({ ...prev, colors }))}
-                  />
-                  <Slider
-                    label="Detalle"
-                    value={options.detail}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    format={(value) => value.toFixed(2)}
-                    hint="Cuánta estructura pequeña conservar."
-                    onChange={(detail) => setOptions((prev) => ({ ...prev, detail }))}
-                  />
-                  <Slider
-                    label="Suavidad"
-                    value={options.smoothness}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    format={(value) => value.toFixed(2)}
-                    hint="Más alto = curvas más suaves y menos esquinas."
-                    onChange={(smoothness) => setOptions((prev) => ({ ...prev, smoothness }))}
-                  />
-                  <Slider
-                    label="Tolerancia"
-                    value={options.tolerance}
-                    min={0.1}
-                    max={10}
-                    step={0.1}
-                    format={(value) => `${value.toFixed(1)} (~${(value * 0.25).toFixed(2)}px)`}
-                    hint="Error geométrico máximo: más alto = menos nodos."
-                    onChange={(tolerance) => setOptions((prev) => ({ ...prev, tolerance }))}
-                  />
+              {aviso && (
+                <div role="status" className="pointer-events-auto flex w-full max-w-xl items-center gap-3 rounded-lg border border-success/30 bg-success-muted px-4 py-2.5 text-sm text-success shadow-lg">
+                  <CheckIcon className="size-4 shrink-0" />
+                  <span className="flex-1">{aviso}</span>
+                  <Button variant="ghost" size="icon-sm" onClick={() => setAviso(null)} aria-label="Cerrar aviso">
+                    <XIcon />
+                  </Button>
                 </div>
-                <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-                  La precisión es 1 − el error medio de cobertura, medido renderizando el SVG y comparándolo con la imagen trazada. Léela
-                  junto al número de nodos: cualquier vectorizador gana precisión añadiendo geometría.
-                </p>
-              </details>
+              )}
             </div>
           )}
-        </section>
-      </main>
-
-      {/* ---------------------------------------------- bottom: actions */}
-      <footer className="flex flex-wrap items-center gap-2 border-t border-border bg-card px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-5">
-        {atras ? (
-          <Button variant="ghost" onClick={() => irA(atras!)}>
-            <ArrowLeftIcon />
-            Atrás
-          </Button>
-        ) : (
-          <span />
-        )}
-        <p className="min-w-0 flex-1 truncate text-center text-xs text-muted-foreground sm:text-sm">{pista}</p>
-        {secundaria && (
-          <Button variant="outline" onClick={secundaria.onClick} disabled={secundaria.disabled}>
-            {secundaria.etiqueta}
-          </Button>
-        )}
-        {principal && (
-          <Button onClick={principal.onClick} disabled={principal.disabled}>
-            {/* Labels end with "→" to mean "next step"; that becomes an icon. */}
-            {principal.etiqueta.replace(/\s*→$/, '')}
-            {principal.etiqueta.endsWith('→') && <ArrowRightIcon />}
-          </Button>
-        )}
-      </footer>
+        </main>
+      </div>
 
       {vistaAdmin && <PanelAdmin onVolver={() => irA(paso)} onSesion={setUsuarioAdmin} />}
-
-      {visorAbierto && imagenesVisor.length > 0 && <Visor imagenes={imagenesVisor} onCerrar={() => setVisorAbierto(false)} />}
-      {guiaAbierta && <GuiaFotos onCerrar={() => setGuiaAbierta(false)} />}
     </div>
   );
 }
 
 // ------------------------------------------------------------------ pieces
+
+const ICONOS_PASO: Record<Paso, React.ReactNode> = {
+  subir: <ImageUpIcon />,
+  analizar: <ScanSearchIcon />,
+  enderezar: <CropIcon />,
+  redibujar: <WandSparklesIcon />,
+  limpiar: <EraserIcon />,
+  vectorizar: <PenToolIcon />,
+};
 
 /** Placeholder brand mark, in the accent colour, until the product has its logo. */
 function MarcaApp() {
@@ -1170,10 +1215,7 @@ function EstadoGuardado({ estado }: { estado: 'guardando' | 'guardado' | 'error'
   const texto = estado === 'guardando' ? 'Guardando…' : estado === 'error' ? 'No se pudo guardar' : 'Guardado';
   return (
     <span
-      className={clsx(
-        'hidden shrink-0 items-center gap-1.5 text-xs md:flex',
-        estado === 'error' ? 'text-danger' : 'text-muted-foreground',
-      )}
+      className={clsx('hidden shrink-0 items-center gap-1.5 text-xs lg:flex', estado === 'error' ? 'text-danger' : 'text-muted-foreground')}
       title="Tu trabajo se guarda automáticamente."
       role="status"
     >
@@ -1193,42 +1235,28 @@ function EstadoGuardado({ estado }: { estado: 'guardando' | 'guardado' | 'error'
 }
 
 /** Tips to send to clients before they photograph a logo. */
-function GuiaFotos({ onCerrar }: { onCerrar: () => void }) {
-  useEffect(() => {
-    const alTeclear = (event: KeyboardEvent) => event.key === 'Escape' && onCerrar();
-    window.addEventListener('keydown', alTeclear);
-    return () => window.removeEventListener('keydown', alTeclear);
-  }, [onCerrar]);
+function ConsejosFoto() {
   const consejos: [React.ReactNode, string, string][] = [
-    [<SmartphoneIcon key="a" />, 'De frente', 'Móvil paralelo al logo, sin inclinarlo. Cuanto más de frente, menos hay que enderezar.'],
-    [<ZoomInIcon key="b" />, 'Que ocupe la foto', 'Acércate hasta que el logo llene casi toda la pantalla. Mejor acercarse que usar el zoom.'],
-    [<LightbulbIcon key="c" />, 'Buena luz, sin flash', 'Luz natural o uniforme. El flash crea brillos y reflejos que se confunden con el diseño.'],
-    [<ShirtIcon key="d" />, 'Tela estirada', 'Si es una camiseta o gorra, estírala sobre una mesa para quitar arrugas.'],
-    [<FocusIcon key="e" />, 'Enfocada', 'Toca la pantalla sobre el logo para enfocar y espera un segundo antes de disparar.'],
+    [<SmartphoneIcon key="a" />, 'De frente', 'Móvil paralelo al logo, sin inclinarlo.'],
+    [<ZoomInIcon key="b" />, 'Que ocupe la foto', 'Acércate hasta que el logo llene casi toda la pantalla.'],
+    [<LightbulbIcon key="c" />, 'Buena luz, sin flash', 'El flash crea brillos que se confunden con el diseño.'],
+    [<ShirtIcon key="d" />, 'Tela estirada', 'Camisetas o gorras, estiradas sobre una mesa.'],
+    [<FocusIcon key="e" />, 'Enfocada', 'Toca la pantalla sobre el logo antes de disparar.'],
   ];
   return (
-    <div role="dialog" aria-modal="true" aria-label="Cómo fotografiar un logo" className="fixed inset-0 z-60 flex items-center justify-center bg-background/80 p-4" onClick={onCerrar}>
-      <div className="max-h-full w-full max-w-lg overflow-auto rounded-xl border border-border bg-card p-5" onClick={(event) => event.stopPropagation()}>
-        <h2 className="text-lg font-semibold">Cómo fotografiar un logo</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Puedes enviar estos consejos a tus clientes.</p>
-        <ul className="mt-4 space-y-3">
-          {consejos.map(([icono, titulo, texto]) => (
-            <li key={titulo} className="flex gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-muted text-primary [&_svg]:size-4.5" aria-hidden="true">
-                {icono}
-              </span>
-              <span>
-                <span className="block text-sm font-medium">{titulo}</span>
-                <span className="block text-sm text-muted-foreground">{texto}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-        <button type="button" onClick={onCerrar} className="mt-5 w-full rounded-md bg-primary py-2 text-sm font-semibold text-primary-foreground">
-          Entendido
-        </button>
-      </div>
-    </div>
+    <ul className="space-y-2.5">
+      {consejos.map(([icono, titulo, texto]) => (
+        <li key={titulo} className="flex gap-2.5">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-muted text-primary [&_svg]:size-3.5" aria-hidden="true">
+            {icono}
+          </span>
+          <span className="text-xs">
+            <span className="block font-medium">{titulo}</span>
+            <span className="block text-muted-foreground">{texto}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1266,18 +1294,7 @@ function Slider({
         onChange={(event) => onChange(Number(event.target.value))}
         className="mt-1 w-full accent-primary"
       />
-      <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
-
-function Pane({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border border-border bg-card">
-      <div className="border-b border-border px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
-      <div className="flex min-h-[260px] items-center justify-center bg-damero p-3">
-        {children}
-      </div>
+      <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
     </div>
   );
 }
@@ -1294,15 +1311,11 @@ function Marca({ caja }: { caja: Caja | undefined }) {
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
-  return <span className="text-sm text-faint-foreground">{children}</span>;
-}
-
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-border bg-card px-3 py-2">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-0.5 font-mono text-sm">{value}</div>
+    <div className="rounded-md border border-border bg-background/50 px-2.5 py-1.5">
+      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="mt-0.5 truncate font-mono text-sm">{value}</div>
     </div>
   );
 }

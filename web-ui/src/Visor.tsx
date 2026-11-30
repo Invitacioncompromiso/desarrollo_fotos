@@ -42,12 +42,25 @@ export default function Visor({
   modoInicial = 'lado',
   onCerrar,
   pie,
+  incrustado = false,
+  activo = true,
+  capa,
+  vacio,
 }: {
   imagenes: ImagenVisor[];
   modoInicial?: ModoVisor;
-  onCerrar: () => void;
+  /** Full-screen viewer only; an embedded one has nothing to close. */
+  onCerrar?: () => void;
   /** Extra controls under the viewer (e.g. pick a version). */
   pie?: React.ReactNode;
+  /** Fills its parent (the step's canvas) instead of covering the whole screen. */
+  incrustado?: boolean;
+  /** Keyboard zoom only for the viewer on screen (hidden steps stay mounted). */
+  activo?: boolean;
+  /** Drawn over the first image, in its own coordinates (percentages), and zoomed with it. */
+  capa?: React.ReactNode;
+  /** Shown when there is no image yet. */
+  vacio?: React.ReactNode;
 }) {
   const comparable = imagenes.length >= 2;
   const [modo, setModo] = useState<ModoVisor>(comparable ? modoInicial : modoInicial === 'lupa' ? 'lupa' : 'lado');
@@ -56,10 +69,20 @@ export default function Visor({
   const [lupa, setLupa] = useState<{ x: number; y: number } | null>(null);
   const [aumentoLupa, setAumentoLupa] = useState(3);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  /** Pane size as state too, so overlays follow a resize. */
+  const [dims, setDims] = useState({ w: 1, h: 1 });
 
   const zona = useRef<HTMLDivElement | null>(null);
   const tamano = useRef({ w: 1, h: 1 });
   const punteros = useRef(new Map<number, { x: number; y: number }>());
+
+  // A second image appearing (e.g. the first redraw) makes comparing possible.
+  useEffect(() => {
+    if (!comparable && modo === 'deslizador') setModo('lado');
+    if (comparable && incrustado && modoInicial === 'deslizador' && modo === 'lado') setModo('deslizador');
+    // Only when the number of images changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comparable]);
 
   // Panes share one size; measure the first one.
   useLayoutEffect(() => {
@@ -67,6 +90,7 @@ export default function Visor({
     if (!panel) return;
     const medir = () => {
       tamano.current = { w: panel.clientWidth || 1, h: panel.clientHeight || 1 };
+      setDims(tamano.current);
     };
     medir();
     const observador = new ResizeObserver(medir);
@@ -137,8 +161,12 @@ export default function Visor({
   }, [modo, zoomEn]);
 
   useEffect(() => {
+    if (!activo) return;
     const alTeclear = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCerrar();
+      if (event.key === 'Escape') onCerrar?.();
+      // Typing in the panel (a number, a "-") must not zoom the canvas.
+      const destino = event.target as HTMLElement | null;
+      if (destino?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (modo === 'lupa') return;
       const c = centro();
       if (event.key === '+' || event.key === '=') zoomEn(c.x, c.y, 1.5);
@@ -147,7 +175,7 @@ export default function Visor({
     };
     window.addEventListener('keydown', alTeclear);
     return () => window.removeEventListener('keydown', alTeclear);
-  }, [modo, onCerrar, zoomEn]);
+  }, [modo, onCerrar, zoomEn, activo]);
 
   useEffect(() => {
     if (modo === 'lupa') setT(IDENTIDAD);
@@ -252,14 +280,38 @@ export default function Visor({
     );
   };
 
-  const panelBase = 'relative h-full w-full touch-none overflow-hidden bg-white';
+  const panelBase = clsx('relative h-full w-full touch-none overflow-hidden', incrustado ? 'rounded-md bg-white shadow-sm ring-1 ring-border' : 'bg-white');
   const cursor = modo === 'lupa' ? 'cursor-none' : t.s > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in';
   const porcentaje = Math.round((natural ? t.s / escala1a1() : t.s) * 100);
 
+  // Where the first image sits inside its pane ("contain"), for the overlay.
+  const rectImagen = (() => {
+    if (!natural) return null;
+    const s = Math.min(dims.w / natural.w, dims.h / natural.h);
+    const w = natural.w * s;
+    const h = natural.h * s;
+    return { left: (dims.w - w) / 2, top: (dims.h - h) / 2, width: w, height: h };
+  })();
+  const capaEn = (indice: number) =>
+    capa && indice === 0 && rectImagen ? (
+      <div className="pointer-events-none absolute" style={rectImagen}>
+        {capa}
+      </div>
+    ) : null;
+
+  if (imagenes.length === 0) {
+    return incrustado ? <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">{vacio}</div> : null;
+  }
+
   return (
-    <div role="dialog" aria-modal="true" aria-label="Visor de imágenes" className="fixed inset-0 z-60 flex flex-col bg-background/95 text-foreground">
+    <div
+      role={incrustado ? 'region' : 'dialog'}
+      aria-modal={incrustado ? undefined : true}
+      aria-label="Visor de imágenes"
+      className={clsx('flex flex-col text-foreground', incrustado ? 'absolute inset-0' : 'fixed inset-0 z-60 bg-background/95')}
+    >
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
+      <div className={clsx('flex flex-wrap items-center gap-2 border-b border-border text-xs', incrustado ? 'bg-card px-2 py-1.5' : 'px-3 py-2')}>
         <div className="flex overflow-hidden rounded-md border border-border">
           {(
             [
@@ -308,15 +360,17 @@ export default function Visor({
           </div>
         )}
 
-        <span className="hidden text-muted-foreground md:inline">
+        <span className={clsx('hidden text-muted-foreground', incrustado ? '2xl:inline' : 'md:inline')}>
           {modo === 'lupa'
             ? 'Mueve el ratón sobre la imagen · rueda = más/menos aumento'
-            : 'Rueda o pellizco = zoom · arrastrar = mover · doble clic = acercar · Esc = cerrar'}
+            : `Rueda o pellizco = zoom · arrastrar = mover · doble clic = acercar${onCerrar ? ' · Esc = cerrar' : ''}`}
         </span>
 
-        <button type="button" onClick={onCerrar} className="ml-auto rounded-md border border-border px-3 py-1.5 hover:border-foreground/30">
-          Cerrar <XIcon className="ms-1 inline size-3.5 align-[-2px]" />
-        </button>
+        {onCerrar && (
+          <button type="button" onClick={onCerrar} className="ml-auto rounded-md border border-border px-3 py-1.5 hover:border-foreground/30">
+            Cerrar <XIcon className="ms-1 inline size-3.5 align-[-2px]" />
+          </button>
+        )}
       </div>
 
       {/* Viewer */}
@@ -329,7 +383,8 @@ export default function Visor({
         onPointerLeave={() => setLupa(null)}
         onDoubleClick={alDobleClic}
         className={clsx(
-          'grid min-h-0 flex-1 gap-2 p-2',
+          'grid min-h-0 flex-1 gap-2',
+          incrustado ? 'p-3 sm:p-4' : 'p-2',
           modo === 'deslizador' || !comparable ? 'grid-cols-1' : 'grid-rows-2 md:grid-cols-2 md:grid-rows-1',
         )}
       >
@@ -352,6 +407,7 @@ export default function Visor({
             <div key={i} data-panel className={clsx(panelBase, cursor)}>
               <div className="absolute inset-0" style={modo === 'lupa' ? undefined : estiloTransform}>
                 {contenido(imagen, i)}
+                {capaEn(i)}
               </div>
               {modo === 'lupa' && lupaEn(imagen, i)}
               <Etiqueta lado="izq">{imagen.titulo}</Etiqueta>
@@ -360,7 +416,7 @@ export default function Visor({
         )}
       </div>
 
-      {pie && <div className="flex flex-wrap items-center justify-center gap-2 border-t border-border px-3 py-2">{pie}</div>}
+      {pie && <div className={clsx('flex flex-wrap items-center justify-center gap-2 border-t border-border px-3 py-2', incrustado && 'bg-card')}>{pie}</div>}
     </div>
   );
 }

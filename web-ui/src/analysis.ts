@@ -2,6 +2,8 @@
 // route /api/analizar, which adds the OpenRouter key; the key never reaches the
 // browser.
 
+import { analisisSimulado, simulando } from './simulacion';
+
 export interface Caja {
   x0: number;
   y0: number;
@@ -234,10 +236,12 @@ export async function analizar(
   opciones: { forzar?: boolean; signal?: AbortSignal; proyecto?: string | null } = {},
 ): Promise<ResultadoAnalisis> {
   const clave = await huella(`${modelo}\n${imagen}`);
-  if (!opciones.forzar) {
+  if (!opciones.forzar || simulando()) {
     const cache = leerCache(clave);
     if (cache) return { ...cache, analisis: normalizar(cache.analisis), desdeCache: true };
   }
+  // Design mode: never reaches the server, never billed, never cached.
+  if (simulando()) return analisisSimulado(opciones.signal);
 
   let response: Response;
   try {

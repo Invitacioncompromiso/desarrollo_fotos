@@ -11,6 +11,7 @@ import {
   DownloadIcon,
   EraserIcon,
   EyeIcon,
+  FlaskConicalIcon,
   FocusIcon,
   FolderOpenIcon,
   ImageUpIcon,
@@ -64,6 +65,7 @@ import Enderezar, { EnderezarRef, ResultadoEnderezado } from './Enderezar';
 import PanelAdmin from './admin/PanelAdmin';
 import { type UsuarioAdmin, sesionActual } from './admin/api';
 import type { Version } from './redraw';
+import { aplanar, configurarSimulacion, crearLogoEjemplo, resultadoEjemplo } from './simulacion';
 
 /**
  * Longest edge we hand to the engine, in pixels.
@@ -154,6 +156,34 @@ interface EntradaVector extends Decoded {
   origen: 'original' | 'redibujo' | 'limpia';
 }
 
+const CLAVE_MODO_DISENO = 'vectorizador:modo-diseno';
+
+/** Browser preferences are a convenience: blocked storage just means defaults. */
+function leerAjuste(clave: string): string | null {
+  try {
+    return localStorage.getItem(clave);
+  } catch {
+    return null;
+  }
+}
+
+function guardarAjuste(clave: string, valor: string) {
+  try {
+    localStorage.setItem(clave, valor);
+  } catch {
+    // Ignored: see leerAjuste.
+  }
+}
+
+function leerComoDataUrl(archivo: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve(String(lector.result));
+    lector.onerror = () => reject(lector.error);
+    lector.readAsDataURL(archivo);
+  });
+}
+
 function formatBytes(count: number) {
   if (count < 1024) return `${count} B`;
   if (count < 1024 * 1024) return `${(count / 1024).toFixed(1)} KB`;
@@ -174,6 +204,13 @@ export default function App() {
   /** The administrator can preview exactly what a customer sees, without signing out. */
   const [verComoCliente, setVerComoCliente] = useState(false);
   const esAdmin = esAdminReal && !verComoCliente;
+  /**
+   * Design mode (administrator only): every step open and the two paid calls
+   * answered locally (simulacion.ts), to review screens without spending.
+   */
+  const [modoDiseno, setModoDiseno] = useState(() => leerAjuste(CLAVE_MODO_DISENO) === '1');
+  const [fallarSimulado, setFallarSimulado] = useState(false);
+  const simular = esAdminReal && modoDiseno;
   const [file, setFile] = useState<File | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -223,6 +260,7 @@ export default function App() {
   // ---------------------------------------------------------------- navigation
 
   const disponible = (p: Paso): boolean => {
+    if (simular) return true;
     switch (p) {
       case 'subir':
         return true;
@@ -270,6 +308,36 @@ export default function App() {
     window.addEventListener('hashchange', sincronizar);
     return () => window.removeEventListener('hashchange', sincronizar);
   }, []);
+
+  // The paid calls read this before every request (see simulacion.ts).
+  configurarSimulacion({ activo: simular, fallar: fallarSimulado });
+
+  useEffect(() => {
+    guardarAjuste(CLAVE_MODO_DISENO, modoDiseno ? '1' : '0');
+  }, [modoDiseno]);
+
+  // Switching design mode on or off starts from a clean desk, so simulated
+  // results never end up in a real (paid) redraw. Turning it on is done by
+  // hand (cambiarModoDiseno); it can go off by hand or by signing out.
+  const simularAntes = useRef(simular);
+  useEffect(() => {
+    const antes = simularAntes.current;
+    simularAntes.current = simular;
+    if (antes && !simular) {
+      vaciarLienzo();
+      irA('subir');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simular]);
+
+  function cambiarModoDiseno(activar: boolean) {
+    setModoDiseno(activar);
+    setFallarSimulado(false);
+    if (activar) {
+      vaciarLienzo();
+      irA('subir');
+    }
+  }
 
   // Whether an administrator is signed in (shows admin-only tools in the wizard).
   useEffect(() => {
@@ -445,26 +513,63 @@ export default function App() {
     [proyectoId],
   );
 
+  /** Back to an empty desk: no image, no project open. */
+  function vaciarLienzo() {
+    setProyectoId(null);
+    metaActual.current = null;
+    setFile(null);
+    setSourceUrl(null);
+    setAnalisis(null);
+    setEstadoAnalisis('sin-imagen');
+    setVersiones([]);
+    setElegida(null);
+    setEnderezada(null);
+    setEntrada(null);
+    setReport(null);
+    setDescargado(false);
+    setError(null);
+    setAviso(null);
+  }
+
   async function eliminarProyecto(meta: MetaProyecto) {
     if (!window.confirm(`¿Borrar el proyecto «${meta.nombre}»?`)) return;
     await borrarProyecto(meta.id);
     setProyectos((lista) => lista.filter((p) => p.id !== meta.id));
-    if (meta.id === proyectoId) {
-      setProyectoId(null);
-      setFile(null);
-      setSourceUrl(null);
-      setAnalisis(null);
-      setEstadoAnalisis('sin-imagen');
-      setVersiones([]);
-      setElegida(null);
-      setEnderezada(null);
-      setEntrada(null);
-    }
+    if (meta.id === proyectoId) vaciarLienzo();
+  }
+
+  /**
+   * Design mode: a sample logo with its analysis and two simulated versions,
+   * so every step has something to show at once. Nothing is sent or saved.
+   */
+  async function cargarEjemplo() {
+    const archivo = await crearLogoEjemplo();
+    vaciarLienzo();
+    prepararLienzo(archivo);
+    setAnalisis(resultadoEjemplo());
+    setEstadoAnalisis('listo');
+    const original = await leerComoDataUrl(archivo);
+    const nuevas: Version[] = await Promise.all(
+      [4, 3].map(async (niveles, i) => ({
+        id: Date.now() + i,
+        estado: 'lista' as const,
+        imagen: await aplanar(original, 'blanco', niveles),
+        costeUsd: null,
+        simulada: true,
+      })),
+    );
+    setVersiones(nuevas);
+    setElegida(nuevas[0].id);
+    // The vector step gets the chosen version too, without leaving this screen.
+    await irAVectorizar(await (await fetch(nuevas[0].imagen!)).blob(), nuevas[0].imagen!, 'Redibujo elegido', 'redibujo', undefined, false);
+    setAviso('Logo de ejemplo cargado: todos los pasos tienen contenido (simulado, sin coste).');
+    irA('analizar');
   }
 
   // Autosave, debounced: every change to what costs money (or effort) is kept.
+  // Never in design mode: simulated results must not look like real ones later.
   useEffect(() => {
-    if (!proyectoId || !file || !metaActual.current) return;
+    if (simular || !proyectoId || !file || !metaActual.current) return;
     const timer = window.setTimeout(() => {
       const listas = versiones.filter((v) => v.estado === 'lista' && v.imagen);
       const gastoUsd = (analisis?.costeUsd ?? 0) + listas.reduce((suma, v) => suma + (v.costeUsd ?? 0), 0);
@@ -497,7 +602,7 @@ export default function App() {
         .catch(() => setGuardado('error'));
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [proyectoId, file, analisis, listo, enderezada, versiones, elegida, paso]);
+  }, [proyectoId, file, analisis, listo, enderezada, versiones, elegida, paso, simular]);
 
   // After reopening a project, go back to the step it was left on (or the
   // furthest one still reachable: e.g. the vector step is recomputed, not saved).
@@ -529,7 +634,7 @@ export default function App() {
   }
 
   /** Hand an image to the vector step and go there. */
-  async function irAVectorizar(fuente: Blob, url: string, titulo: string, origen: EntradaVector['origen'], colores?: number) {
+  async function irAVectorizar(fuente: Blob, url: string, titulo: string, origen: EntradaVector['origen'], colores?: number, navegar = true) {
     setPasando(true);
     try {
       const decoded = await decode(fuente);
@@ -537,7 +642,7 @@ export default function App() {
       setReport(null);
       setDescargado(false);
       if (colores) setOptions((prev) => ({ ...prev, colors: Math.max(2, Math.min(32, colores)) }));
-      irA('vectorizar');
+      if (navegar) irA('vectorizar');
     } catch (causa) {
       setError(causa instanceof Error ? causa.message : 'No se pudo preparar la imagen para vectorizar.');
     } finally {
@@ -787,10 +892,47 @@ export default function App() {
                   {verComoCliente && <CheckIcon className="ms-auto size-3.5" />}
                 </DropdownMenuItem>
               )}
+              {esAdminReal && (
+                <DropdownMenuItem onClick={() => cambiarModoDiseno(!modoDiseno)}>
+                  <FlaskConicalIcon />
+                  Modo diseño (sin gastar)
+                  {modoDiseno && <CheckIcon className="ms-auto size-3.5" />}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </header>
+
+      {/* Design mode: impossible to miss, and its controls in one place */}
+      {simular && (
+        <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning/30 bg-warning-muted px-3 py-1.5 text-xs text-warning">
+          <span className="flex items-center gap-1.5 font-semibold">
+            <FlaskConicalIcon className="size-3.5" />
+            Modo diseño
+          </span>
+          <span className="hidden text-warning/90 md:inline">Nada se envía a la IA · sin coste · todos los pasos abiertos · no se guarda</span>
+          <div className="ms-auto flex items-center gap-2">
+            <label className="flex items-center gap-1.5">
+              Simular
+              <select
+                value={fallarSimulado ? 'error' : 'exito'}
+                onChange={(event) => setFallarSimulado(event.target.value === 'error')}
+                className="rounded-md border border-warning/40 bg-card px-1.5 py-0.5 text-xs text-foreground"
+              >
+                <option value="exito">Éxito</option>
+                <option value="error">Error</option>
+              </select>
+            </label>
+            <Button size="xs" variant="outline" onClick={() => void cargarEjemplo()}>
+              Cargar logo de ejemplo
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() => cambiarModoDiseno(false)}>
+              Salir
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* ---------------------------------------------- steps rail (bottom bar on a phone) */}
@@ -801,7 +943,8 @@ export default function App() {
           {PASOS.map((p, i) => {
             const actual = p.id === paso;
             const puede = disponible(p.id);
-            const completo = hecho(p.id) || (puede && indicePaso > i);
+            // In design mode every step is open, so only real work earns the tick.
+            const completo = hecho(p.id) || (!simular && puede && indicePaso > i);
             const opcional = p.id === 'enderezar' && !(listo && fotoEnAngulo);
             return (
               <button
@@ -980,6 +1123,24 @@ export default function App() {
               />
             </Espacio>
           </section>
+
+          {/* Design mode opens every step: one with nothing to show says so */}
+          {simular && ((paso === 'enderezar' && !file) || (paso === 'limpiar' && !elegidaImagen)) && (
+            <section className="absolute inset-0 flex items-center justify-center p-6">
+              <div className="max-w-sm text-center">
+                <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-warning-muted text-warning">
+                  <FlaskConicalIcon className="size-5" />
+                </span>
+                <p className="mt-3 text-sm font-medium">{paso === 'enderezar' ? 'Aún no hay imagen' : 'Aún no hay una versión elegida'}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {paso === 'enderezar' ? 'Sube una imagen' : 'Elige una versión en Redibujar'} o carga el logo de ejemplo para ver esta pantalla.
+                </p>
+                <Button size="sm" className="mt-4" onClick={() => void cargarEjemplo()}>
+                  Cargar logo de ejemplo
+                </Button>
+              </div>
+            </section>
+          )}
 
           {/* 3. Enderezar (mounted only while on screen; the result is kept) */}
           {paso === 'enderezar' && file && sourceUrl && (

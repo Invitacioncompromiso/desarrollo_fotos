@@ -16,11 +16,15 @@ import {
   Undo2Icon,
   WandSparklesIcon,
   XIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+  MaximizeIcon,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 
 import type { Analisis } from './analysis';
+import { BotonIcono as BotonBarra } from './Visor';
 import type { Ajustes, ColorPaleta, MensajeLimpieza, PaletaSugerida, RespuestaLimpieza } from './limpieza.worker';
 
 /** Same value as OVERRIDE_FONDO in the worker (kept local so the worker module is never bundled here). */
@@ -1120,17 +1124,17 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
 
       {/* ---------------------------------------------------- status bar */}
       <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
-        <span className="flex items-center gap-1">
-          <button type="button" onClick={() => visor.current && zoomEn(visor.current.clientWidth / 2, visor.current.clientHeight / 2, 1 / 1.4)} className="px-1 hover:text-foreground">
-            −
-          </button>
-          {Math.round(vista.s * 100)}%
-          <button type="button" onClick={() => visor.current && zoomEn(visor.current.clientWidth / 2, visor.current.clientHeight / 2, 1.4)} className="px-1 hover:text-foreground">
-            +
-          </button>
-          <button type="button" onClick={ajustarVista} className="px-1 hover:text-foreground">
-            Ajustar
-          </button>
+        <span className="flex items-center gap-0.5 font-sans">
+          <BotonBarra etiqueta="Alejar" onClick={() => visor.current && zoomEn(visor.current.clientWidth / 2, visor.current.clientHeight / 2, 1 / 1.4)}>
+            <ZoomOutIcon />
+          </BotonBarra>
+          <span className="w-11 text-center font-mono">{Math.round(vista.s * 100)}%</span>
+          <BotonBarra etiqueta="Acercar" onClick={() => visor.current && zoomEn(visor.current.clientWidth / 2, visor.current.clientHeight / 2, 1.4)}>
+            <ZoomInIcon />
+          </BotonBarra>
+          <BotonBarra etiqueta="Ajustar a la pantalla" onClick={ajustarVista}>
+            <MaximizeIcon />
+          </BotonBarra>
         </span>
         <span className="flex items-center gap-1" title="Fondo de revisión: solo cambia la vista. Sobre negro o magenta los restos blancos saltan a la vista.">
           Ver sobre:

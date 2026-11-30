@@ -152,6 +152,9 @@ export default function AnalysisPanel({
               {estado === 'listo' && resultado && (
                 <>
                   <span className="font-medium text-success">Imagen analizada</span>
+                  {resultado.modelo === 'simulado' && (
+                    <span className="ms-1.5 rounded-sm bg-warning-muted px-1.5 py-px text-[10px] font-semibold text-warning">simulado</span>
+                  )}
                   {esAdmin && (
                     <>
                       {' · '}

@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { XIcon } from 'lucide-react';
+import { Columns2Icon, MaximizeIcon, SearchIcon, SquareSplitHorizontalIcon, XIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react';
+
+import { Kbd } from '@/components/ui/kbd';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 /**
  * Full-screen viewer for inspecting images closely.
@@ -312,51 +315,53 @@ export default function Visor({
     >
       {/* Toolbar */}
       <div className={clsx('flex flex-wrap items-center gap-2 border-b border-border text-xs', incrustado ? 'bg-card px-2 py-1.5' : 'px-3 py-2')}>
-        <div className="flex overflow-hidden rounded-md border border-border">
+        <div className="flex items-center gap-0.5 rounded-lg border border-border p-0.5" role="group" aria-label="Modo de vista">
           {(
             [
-              ['lado', 'Lado a lado'],
-              ['deslizador', 'Antes / después'],
-              ['lupa', 'Lupa'],
-            ] as [ModoVisor, string][]
-          ).map(([id, nombre]) => (
-            <button
-              key={id}
-              type="button"
-              disabled={id !== 'lupa' && id !== 'lado' && !comparable}
-              onClick={() => setModo(id)}
-              className={clsx(
-                'px-3 py-1.5 transition disabled:cursor-not-allowed disabled:opacity-30',
-                modo === id ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
-              )}
-            >
-              {nombre}
-            </button>
+              ['lado', 'Lado a lado', <Columns2Icon key="l" />],
+              ['deslizador', comparable ? 'Antes / después' : 'Antes / después (necesita dos imágenes)', <SquareSplitHorizontalIcon key="d" />],
+              ['lupa', 'Lupa', <SearchIcon key="u" />],
+            ] as [ModoVisor, string, React.ReactNode][]
+          ).map(([id, nombre, icono]) => (
+            <BotonIcono key={id} etiqueta={nombre} activo={modo === id} disabled={id === 'deslizador' && !comparable} onClick={() => setModo(id)}>
+              {icono}
+            </BotonIcono>
           ))}
         </div>
 
         {modo !== 'lupa' ? (
-          <div className="flex items-center gap-1">
-            <BotonHerr onClick={() => zoomEn(centro().x, centro().y, 1 / 1.5)} etiqueta="Alejar">−</BotonHerr>
-            <span className="w-14 text-center font-mono">{porcentaje}%</span>
-            <BotonHerr onClick={() => zoomEn(centro().x, centro().y, 1.5)} etiqueta="Acercar">+</BotonHerr>
-            <BotonHerr onClick={() => setT(IDENTIDAD)}>Ajustar</BotonHerr>
-            <BotonHerr onClick={() => fijarEscala(escala1a1())} etiqueta="Tamaño real: 1 píxel de la imagen = 1 píxel de pantalla">1:1</BotonHerr>
-            <BotonHerr onClick={() => fijarEscala(escala1a1() * 4)}>400%</BotonHerr>
+          <div className="flex items-center gap-0.5">
+            <BotonIcono etiqueta="Alejar" atajo="−" onClick={() => zoomEn(centro().x, centro().y, 1 / 1.5)}>
+              <ZoomOutIcon />
+            </BotonIcono>
+            <span className="w-12 text-center font-mono text-muted-foreground" aria-label="Zoom actual">
+              {porcentaje}%
+            </span>
+            <BotonIcono etiqueta="Acercar" atajo="+" onClick={() => zoomEn(centro().x, centro().y, 1.5)}>
+              <ZoomInIcon />
+            </BotonIcono>
+            <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
+            <BotonIcono etiqueta="Ajustar a la pantalla" atajo="0" onClick={() => setT(IDENTIDAD)}>
+              <MaximizeIcon />
+            </BotonIcono>
+            <BotonIcono etiqueta="Tamaño real (1 píxel de la imagen = 1 de la pantalla)" onClick={() => fijarEscala(escala1a1())}>
+              <span className="font-mono text-[11px] font-semibold">1:1</span>
+            </BotonIcono>
           </div>
         ) : (
           <div className="flex items-center gap-2">
-            <span className="text-muted-foreground">Aumento</span>
+            <SearchIcon className="size-4 text-muted-foreground" aria-hidden="true" />
             <input
               type="range"
               min={1.5}
               max={10}
               step={0.5}
               value={aumentoLupa}
+              aria-label="Aumento de la lupa"
               onChange={(event) => setAumentoLupa(Number(event.target.value))}
               className="w-28 accent-primary"
             />
-            <span className="w-10 font-mono">×{aumentoLupa.toFixed(1)}</span>
+            <span className="w-10 font-mono text-muted-foreground">×{aumentoLupa.toFixed(1)}</span>
           </div>
         )}
 
@@ -421,17 +426,49 @@ export default function Visor({
   );
 }
 
-function BotonHerr({ onClick, etiqueta, children }: { onClick: () => void; etiqueta?: string; children: React.ReactNode }) {
+/** Icon-only toolbar button; its name (and shortcut) shows in a tooltip. */
+export function BotonIcono({
+  etiqueta,
+  atajo,
+  activo,
+  disabled,
+  onClick,
+  children,
+}: {
+  etiqueta: string;
+  atajo?: string;
+  activo?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={etiqueta}
-      aria-label={etiqueta}
-      className="min-w-8 rounded-md border border-border px-2 py-1.5 hover:border-foreground/30"
-    >
-      {children}
-    </button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={etiqueta}
+            aria-pressed={activo}
+            // A disabled button gets no pointer events, so it is only dimmed and
+            // ignores clicks: its tooltip can still say why.
+            aria-disabled={disabled || undefined}
+            onClick={disabled ? undefined : onClick}
+            className={clsx(
+              'flex size-8 items-center justify-center rounded-md transition focus-ring [&_svg]:size-4',
+              activo ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              disabled && 'cursor-not-allowed opacity-35 hover:bg-transparent hover:text-muted-foreground',
+            )}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        {etiqueta}
+        {atajo && <Kbd>{atajo}</Kbd>}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

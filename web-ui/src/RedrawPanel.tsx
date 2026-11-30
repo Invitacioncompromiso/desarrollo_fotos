@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ResultadoAnalisis, prepararImagen } from './analysis';
 import { ErrorApi, Fondo, PeticionRedibujo, Resolucion, Version, costeEstimado, redibujar } from './redraw';
 import { vistaPrompt } from './admin/api';
+import { simulando } from './simulacion';
 import Visor from './Visor';
 import { CabeceraPanel, Espacio, SeccionPanel } from './Espacio';
 
@@ -123,7 +124,7 @@ export default function RedrawPanel({
       const imagen = await obtenerImagen();
       const r = await redibujar(imagen, pedido, { signal, proyecto });
       if (r.costeUsd) setGasto((g) => g + r.costeUsd!);
-      actualizar(id, { estado: 'lista', imagen: r.imagen, costeUsd: r.costeUsd, ms: r.ms, idServidor: r.idServidor });
+      actualizar(id, { estado: 'lista', imagen: r.imagen, costeUsd: r.costeUsd, ms: r.ms, idServidor: r.idServidor, simulada: r.simulada });
     } catch (causa) {
       if (signal.aborted) return;
       const api = causa instanceof ErrorApi ? causa : null;
@@ -202,11 +203,17 @@ export default function RedrawPanel({
         titulo="Redibujar en limpio"
         extra={esAdmin && gasto > 0 ? <span className="text-[11px] text-muted-foreground">{usd(gasto)}</span> : undefined}
       >
-        {!listo && 'Disponible cuando termine el análisis.'}
-        {listo && !versiones.length && 'Genera versiones limpias del logo, en colores planos, a partir del análisis.'}
-        {listo && generando && 'Generando versiones… (unos segundos cada una)'}
-        {listo && !generando && versiones.length > 0 && !elegidaVersion && 'Elige la versión que mejor conserve el diseño.'}
-        {elegidaVersion && <span className="font-medium text-success">Versión {numero(elegidaVersion)} elegida · lista para limpiar</span>}
+        {!listo ? (
+          'Disponible cuando termine el análisis.'
+        ) : generando ? (
+          'Generando versiones… (unos segundos cada una)'
+        ) : elegidaVersion ? (
+          <span className="font-medium text-success">Versión {numero(elegidaVersion)} elegida · lista para limpiar</span>
+        ) : versiones.length ? (
+          'Elige la versión que mejor conserve el diseño.'
+        ) : (
+          'Genera versiones limpias del logo, en colores planos, a partir del análisis.'
+        )}
       </CabeceraPanel>
 
       {listo && (
@@ -334,7 +341,7 @@ export default function RedrawPanel({
               <Button className="flex-1" disabled={generando || (manual && !prompt.trim())} onClick={() => generar(cantidad)}>
                 <WandSparklesIcon />
                 {versiones.length ? `Generar ${cantidad} más` : `Redibujar ${cantidad} ${cantidad === 1 ? 'versión' : 'versiones'}`}
-                {esAdmin && <span className="opacity-80">≈ {usd(costeEstimado(resolucion, cantidad))}</span>}
+                {esAdmin && <span className="opacity-80">{simulando() ? '· simulado' : `≈ ${usd(costeEstimado(resolucion, cantidad))}`}</span>}
               </Button>
               {generando && (
                 <Button
@@ -384,7 +391,7 @@ export default function RedrawPanel({
                     }
                   >
                     ↻ Reintentar
-                    {esAdmin && ` (≈ ${usd(costeEstimado(pedidos.current.get(mostrada.id)?.resolucion ?? resolucion, 1))})`}
+                    {esAdmin && !simulando() && ` (≈ ${usd(costeEstimado(pedidos.current.get(mostrada.id)?.resolucion ?? resolucion, 1))})`}
                   </Button>
                 </div>
               ) : (
@@ -414,6 +421,7 @@ export default function RedrawPanel({
             {mostrada && (
               <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5 text-xs">
                 <span className="font-medium">Versión {numero(mostrada)}</span>
+                {mostrada.simulada && <span className="rounded-sm bg-warning-muted px-1.5 py-px text-[10px] font-semibold text-warning">simulada</span>}
                 {esAdmin && mostrada.estado === 'lista' && mostrada.ms !== undefined && (
                   <span className="text-faint-foreground">
                     {(mostrada.ms / 1000).toFixed(0)} s{mostrada.costeUsd ? ` · ${usd(mostrada.costeUsd)}` : ''}

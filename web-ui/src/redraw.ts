@@ -4,6 +4,7 @@
 // itself is assembled on the server (server/prompts.ts).
 
 import type { Analisis } from './analysis';
+import { redibujoSimulado, simulando } from './simulacion';
 
 export type Resolucion = '1K' | '1.5K' | '2K';
 export type Fondo = 'blanco' | 'transparente';
@@ -20,6 +21,8 @@ export interface Version {
   reintentable?: boolean;
   /** Id of the copy the local server saved to disk (to avoid restoring it twice). */
   idServidor?: string;
+  /** Made in design mode, locally, without the AI. */
+  simulada?: boolean;
 }
 
 /** An error from the local API, with what the page needs to offer a retry. */
@@ -74,7 +77,9 @@ export async function redibujar(
   imagen: string,
   peticion: PeticionRedibujo,
   opciones: { signal?: AbortSignal; proyecto?: string | null } = {},
-): Promise<{ imagen: string; costeUsd: number | null; ms: number; idServidor?: string }> {
+): Promise<{ imagen: string; costeUsd: number | null; ms: number; idServidor?: string; simulada?: boolean }> {
+  // Design mode: made locally, nothing is sent or billed.
+  if (simulando()) return redibujoSimulado(imagen, peticion.fondo, opciones.signal);
   let response: Response;
   try {
     response = await fetch('api/redibujar', {

@@ -172,24 +172,6 @@ const schema = {
   },
 };
 
-const PROMPT = `Eres un diseñador gráfico experto en vectorizar logos para Illustrator y CorelDRAW.
-Analiza la imagen y devuelve SOLO el JSON pedido, en español. Lo usará un programa para redibujar el logo en vector plano sin perder el diseño.
-
-- resumen: una o dos frases sobre qué es el logo.
-- tipo: logo, emblema, escudo, icono, sello, ilustración, mascota, etc.
-- elementos: TODOS los elementos visuales separables (p. ej. sol, escudo, laurel izquierdo, laurel derecho, fusil, sable, lazo, banda, estrella). Elementos repetidos o simétricos van por separado. Para cada uno: nombre corto, descripción de su forma (la suficiente para redibujarlo), posición ("arriba centro", "detrás del escudo, izquierda"...), colores principales en hex, y es_foto_real=true si está dibujado de forma fotográfica o con volumen realista (habrá que convertirlo a ilustración plana).
-- caja: rectángulo aproximado del elemento o texto en coordenadas normalizadas 0-1000 (x0,y0 = esquina superior izquierda; x1,y1 = inferior derecha; 0,0 = esquina superior izquierda de la imagen).
-- textos: cada bloque de texto tal como está escrito (respeta mayúsculas y tildes; si una letra es ilegible, da tu mejor lectura). forma: recta, arco_superior (texto curvado hacia arriba, como sobre un círculo), arco_inferior, circular, ondulada, vertical o inclinada. estilo: descripción tipográfica (serif/sans/slab/script, peso, condensada...). fuentes_parecidas: 3-5 familias, preferentemente de Google Fonts.
-- paleta: los colores planos que usaría un diseñador (normalmente 3-10), sin tonos intermedios de antialias, ruido o compresión. nombre y uso de cada uno.
-- degradados: cada zona con degradado, brillo o volumen, reducida a dos tonos (claro y oscuro).
-- calidad: nitidez de la imagen, problemas (borrosa, compresión JPG, fondo, partes fotográficas...) y una recomendación breve para vectorizarla.
-- captura: cómo se obtuvo la imagen.
-  · es_foto: true si es una FOTO de un logo físico (hecha con móvil o cámara: pared, cartel, camiseta, taza, papel impreso...), false si es un archivo digital o captura de pantalla.
-  · perspectiva: "ninguna" si el logo se ve de frente; "leve" si está algo inclinado o girado; "fuerte" si se ve claramente en ángulo (trapecio).
-  · superficie: "digital" (archivo o pantalla), "plana" (pared, papel, cartel, vidrio), "tela" (camiseta, gorra, bandera) o "curva" (taza, botella).
-  · simetrico: true si el DISEÑO del logo es simétrico izquierda-derecha (aunque la foto no lo parezca por el ángulo).
-  · esquinas: las 4 esquinas del plano donde está el logo, en coordenadas 0-1000 de la imagen, siguiendo la perspectiva: el rectángulo que, visto de frente, enmarca el logo completo con un pequeño margen (si está en un cartel o papel rectangular, usa sus esquinas). Si no hay perspectiva, da el rectángulo que enmarca el logo.`;
-
 export interface AnalyzeResult {
   analisis: unknown;
   modelo: string;
@@ -281,7 +263,7 @@ function parseJson(text: string): unknown {
   return JSON.parse(text.slice(start, end + 1));
 }
 
-async function callOpenRouter(key: string, model: string, image: string, structured: boolean) {
+async function callOpenRouter(key: string, model: string, image: string, instruccion: string, structured: boolean) {
   const response = await fetchSeguro(ENDPOINT, {
     method: 'POST',
     headers: {
@@ -292,7 +274,7 @@ async function callOpenRouter(key: string, model: string, image: string, structu
     body: JSON.stringify({
       model,
       messages: [
-        { role: 'system', content: PROMPT },
+        { role: 'system', content: instruccion },
         {
           role: 'user',
           content: [
@@ -317,16 +299,17 @@ async function callOpenRouter(key: string, model: string, image: string, structu
   return payload;
 }
 
-export async function analyze(key: string, model: string, image: string): Promise<AnalyzeResult> {
+/** `instruccion` is the published analysis prompt (server/prompts.ts). */
+export async function analyze(key: string, model: string, image: string, instruccion: string): Promise<AnalyzeResult> {
   const started = Date.now();
   let payload: any;
   try {
-    payload = await callOpenRouter(key, model, image, true);
+    payload = await callOpenRouter(key, model, image, instruccion, true);
   } catch (error) {
     // Not every model accepts a strict schema; fall back to plain JSON mode
     // with the same instructions rather than failing outright.
     if (error instanceof HttpError && error.status === 400 && /response_format|schema|structured/i.test(error.message)) {
-      payload = await callOpenRouter(key, model, image, false);
+      payload = await callOpenRouter(key, model, image, instruccion, false);
     } else {
       throw error;
     }

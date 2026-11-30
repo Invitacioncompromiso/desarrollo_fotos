@@ -25,6 +25,7 @@ import { ThemeToggle } from '@/components/ui/theme-toggle';
 
 import { type ResumenServidor, type UsuarioAdmin, entrar, resumen, salir, sesionActual } from './api';
 import Modelos from './Modelos';
+import Prompts from './Prompts';
 import Proveedor from './Proveedor';
 import { Dato } from './piezas';
 
@@ -49,7 +50,6 @@ const SECCIONES: (SettingsNavItem & { fase?: string; detalle?: string })[] = [
     title: 'Prompts',
     description: 'Instrucciones a la IA',
     icon: <FileTextIcon />,
-    fase: '2c',
     detalle: 'Editar las instrucciones (análisis, redibujo fiel, creativo, fotos…) con historial de versiones y prueba con una imagen antes de publicar.',
   },
   {
@@ -159,6 +159,8 @@ export default function PanelAdmin({ onVolver, onSesion }: { onVolver: () => voi
                 <Proveedor />
               ) : seccion === '#modelos' ? (
                 <Modelos />
+              ) : seccion === '#prompts' ? (
+                <Prompts />
               ) : (
                 <Proximamente seccion={actual} />
               )}

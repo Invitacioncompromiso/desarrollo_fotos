@@ -104,3 +104,64 @@ export const listaModelos = () => pedir<{ actuales: ModelosElegidos; analisis: M
 export const precioModelo = (id: string) =>
   pedir<{ id: string; lineas: { concepto: string; usd: number; variante?: string }[] }>(`modelos/precio?id=${encodeURIComponent(id)}`);
 export const guardarModelosElegidos = (modelos: ModelosElegidos) => pedir<{ ok: true; actuales: ModelosElegidos }>('modelos', conCuerpo('PUT', modelos));
+
+// ------------------------------------------------------------------ prompts
+
+export type IdPrompt = 'analisis' | 'redibujo_fiel' | 'redibujo_creativo' | 'foto';
+
+export interface VersionPrompt {
+  n: number;
+  texto: string;
+  fecha: number;
+  por: string;
+  nota: string;
+}
+
+export interface Prompt {
+  id: IdPrompt;
+  titulo: string;
+  descripcion: string;
+  destino: 'analisis' | 'redibujo';
+  variables: { nombre: string; ayuda: string; logica?: boolean }[];
+  porDefecto: string;
+  /** Published version; 0 = the built-in original. */
+  publicada: number;
+  texto: string;
+  /** Newest first. */
+  versiones: VersionPrompt[];
+}
+
+/** Redraw options for previews and tests, as the customer would choose them. */
+export interface OpcionesPrueba {
+  fondo: 'blanco' | 'transparente';
+  pedido: string;
+  creativo: boolean;
+  enderezada: boolean;
+}
+
+export interface ResultadoPrueba {
+  etiqueta: string;
+  error?: string;
+  costeUsd?: number | null;
+  ms?: number;
+  /** Redraw tests. */
+  imagen?: string;
+  prompt?: string;
+  /** Analysis tests. */
+  analisis?: unknown;
+}
+
+export const listaPrompts = () => pedir<{ prompts: Prompt[] }>('prompts');
+export const publicarPrompt = (id: IdPrompt, texto: string, nota: string) =>
+  pedir<{ ok: true; version: number }>(`prompts/${id}`, conCuerpo('PUT', { texto, nota }));
+export const restaurarPrompt = (id: IdPrompt, version: number) =>
+  pedir<{ ok: true; version: number }>(`prompts/${id}/restaurar`, conCuerpo('POST', { version }));
+export const vistaPrompt = (datos: OpcionesPrueba & { borradores?: Partial<Record<IdPrompt, string>>; analisis?: unknown }) =>
+  pedir<{ prompt: string; plantilla: IdPrompt; ejemplo: boolean; errores: string[] }>('prompts/vista', conCuerpo('POST', datos));
+export const probarPrompt = (
+  datos: OpcionesPrueba & { id: IdPrompt; texto: string; imagen: string; analisis?: unknown; comparar: boolean; resolucion: string },
+) =>
+  pedir<{ tipo: 'analisis' | 'redibujo'; analisis?: unknown; costeAnalisis?: number | null; resultados: ResultadoPrueba[] }>(
+    'prompts/probar',
+    conCuerpo('POST', datos),
+  );

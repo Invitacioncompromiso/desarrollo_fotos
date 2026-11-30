@@ -3,17 +3,12 @@ import clsx from 'clsx';
 import { CropIcon, ZoomInIcon } from 'lucide-react';
 
 import { ResultadoAnalisis, prepararImagen } from './analysis';
-import { ErrorApi, Fondo, Resolucion, Version, construirPrompt, costeEstimado, redibujar } from './redraw';
+import { ErrorApi, Fondo, PeticionRedibujo, Resolucion, Version, costeEstimado, redibujar } from './redraw';
+import { vistaPrompt } from './admin/api';
+import Visor from './Visor';
 
 /** Generations in flight at once. Four 2K requests together invite dropped connections. */
 const SIMULTANEAS = 2;
-
-interface Pedido {
-  prompt: string;
-  resolucion: Resolucion;
-  fondo: Fondo;
-}
-import Visor from './Visor';
 
 const usd = (valor: number) => `${valor.toFixed(3)} $`;
 
@@ -62,12 +57,21 @@ export default function RedrawPanel({
   const [ampliada, setAmpliada] = useState<number | null>(null);
   const controlador = useRef<AbortController | null>(null);
 
-  // Keep the instruction in step with the reviewed analysis, unless the user has
-  // taken it over by editing it by hand.
+  // Administrator only: show the instruction the server would build, kept in
+  // step with the analysis and options until it is taken over by hand.
   useEffect(() => {
-    if (!analisis || editado) return;
-    setPrompt(construirPrompt(analisis.analisis, fondo, extra, { enderezada: Boolean(fuente), creativo }));
-  }, [analisis, fondo, extra, editado, fuente, creativo]);
+    if (!esAdmin || !verPrompt || !analisis || editado) return;
+    let vivo = true;
+    const espera = setTimeout(() => {
+      vistaPrompt({ analisis: analisis.analisis, fondo, pedido: extra, creativo, enderezada: Boolean(fuente) })
+        .then((r) => vivo && setPrompt(r.prompt))
+        .catch((e) => vivo && setPrompt(`(No se pudo obtener la instrucción: ${e instanceof Error ? e.message : String(e)})`));
+    }, 300);
+    return () => {
+      vivo = false;
+      clearTimeout(espera);
+    };
+  }, [esAdmin, verPrompt, analisis, fondo, extra, editado, fuente, creativo]);
 
   // A new image starts phase 2 from scratch.
   useEffect(() => {
@@ -80,13 +84,15 @@ export default function RedrawPanel({
 
   const generando = versiones.some((v) => v.estado === 'generando' || v.estado === 'en-cola');
   const listo = Boolean(analisis);
+  /** The administrator rewrote the instruction by hand: it is sent as is. */
+  const manual = esAdmin && editado;
 
   // ------------------------------------------------------------ queue
   // Versions wait in a queue and run SIMULTANEAS at a time. Each remembers the
-  // prompt and settings it was requested with, so a retry repeats exactly it.
+  // analysis and settings it was requested with, so a retry repeats exactly it.
   const cola = useRef<number[]>([]);
   const enCurso = useRef(0);
-  const pedidos = useRef(new Map<number, Pedido>());
+  const pedidos = useRef(new Map<number, PeticionRedibujo>());
   const imagenPreparada = useRef<{ clave: string; datos: string } | null>(null);
 
   const actualizar = (id: number, cambio: Partial<Version>) =>
@@ -109,7 +115,7 @@ export default function RedrawPanel({
     actualizar(id, { estado: 'generando', error: undefined, codigo: undefined });
     try {
       const imagen = await obtenerImagen();
-      const r = await redibujar(imagen, pedido.prompt, { resolucion: pedido.resolucion, fondo: pedido.fondo, signal, proyecto });
+      const r = await redibujar(imagen, pedido, { signal, proyecto });
       if (r.costeUsd) setGasto((g) => g + r.costeUsd!);
       actualizar(id, { estado: 'lista', imagen: r.imagen, costeUsd: r.costeUsd, ms: r.ms, idServidor: r.idServidor });
     } catch (causa) {
@@ -147,9 +153,18 @@ export default function RedrawPanel({
   }
 
   function generar(n: number) {
-    if (!file || !prompt.trim()) return;
+    if (!file || !analisis || (manual && !prompt.trim())) return;
+    const peticion: PeticionRedibujo = {
+      analisis: analisis.analisis,
+      pedido: extra,
+      creativo,
+      enderezada: Boolean(fuente),
+      resolucion,
+      fondo,
+      prompt: manual ? prompt : undefined,
+    };
     const nuevas: Version[] = Array.from({ length: n }, () => ({ id: siguienteId++, estado: 'en-cola' }));
-    for (const v of nuevas) pedidos.current.set(v.id, { prompt, resolucion, fondo });
+    for (const v of nuevas) pedidos.current.set(v.id, peticion);
     setVersiones((lista) => [...lista, ...nuevas]);
     encolar(nuevas.map((v) => v.id));
   }
@@ -264,10 +279,17 @@ export default function RedrawPanel({
                   }}
                   className="w-full rounded-sm border border-border bg-background p-2 font-mono text-[11px] leading-relaxed text-foreground/90"
                 />
-                {editado && (
-                  <button type="button" onClick={() => setEditado(false)} className="text-xs text-muted-foreground hover:text-foreground">
-                    Restablecer desde el análisis
-                  </button>
+                {editado ? (
+                  <p className="text-xs text-warning">
+                    Editada a mano: se enviará tal cual en lugar de la instrucción publicada.{' '}
+                    <button type="button" onClick={() => setEditado(false)} className="text-muted-foreground underline hover:text-foreground">
+                      Volver a la publicada
+                    </button>
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Montada con las instrucciones publicadas en Panel de desarrollador → Prompts. Si la editas aquí, solo afecta a este redibujo.
+                  </p>
                 )}
               </div>
             )}
@@ -298,7 +320,7 @@ export default function RedrawPanel({
             </Campo>
             <button
               type="button"
-              disabled={generando || !prompt.trim()}
+              disabled={generando || (manual && !prompt.trim())}
               onClick={() => generar(cantidad)}
               className="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
             >
@@ -322,7 +344,7 @@ export default function RedrawPanel({
           {esAdmin && (
             <p className="text-[11px] text-faint-foreground">
               <span className="me-1.5 rounded-sm bg-muted px-1 py-px text-[10px]">admin</span>
-              La imagen y la instrucción se envían a OpenRouter (Seedream 5.5). Una generación fallida no se cobra.
+              La imagen y la instrucción se envían a OpenRouter, al modelo de redibujo elegido en el panel. Una generación fallida no se cobra.
             </p>
           )}
 

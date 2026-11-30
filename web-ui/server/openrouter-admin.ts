@@ -39,7 +39,7 @@ async function pedir(ruta: string, clave?: string): Promise<any> {
     { headers: { ...(clave ? { Authorization: `Bearer ${clave}` } : {}), 'X-Title': 'Vectorizador de logos (local)' } },
     `admin${ruta}`,
   );
-  const cuerpo = await respuesta.json().catch(() => null);
+  const cuerpo: any = await respuesta.json().catch(() => null);
   if (!respuesta.ok) throw new HttpError(respuesta.status, String(cuerpo?.error?.message ?? respuesta.statusText), true);
   return cuerpo;
 }

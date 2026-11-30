@@ -45,6 +45,20 @@ import {
   quitarClave,
 } from './config';
 import { creditos, infoClave, modelosAnalisis, modelosRedibujo, parametrosDe, precioRedibujo } from './openrouter-admin';
+import {
+  ANALISIS_EJEMPLO,
+  type IdPrompt,
+  type OpcionesRedibujo,
+  construirPromptRedibujo,
+  esIdPrompt,
+  estadoPrompts,
+  leerAnalisis,
+  plantillaDe,
+  publicarPrompt,
+  restaurarPrompt,
+  textosPublicados,
+  validarPlantilla,
+} from './prompts';
 
 type Entorno = { Variables: { usuario: UsuarioPublico | null } };
 
@@ -63,6 +77,18 @@ const LIMITE_IMAGEN = bodyLimit({
   maxSize: 15 * 1024 * 1024,
   onError: (c) => c.json({ error: 'La imagen es demasiado grande para procesarla.' }, 413),
 });
+
+/** Redraw options as the page sends them, made safe. */
+function opcionesRedibujo(body: any): OpcionesRedibujo {
+  return {
+    fondo: body?.fondo === 'transparente' ? 'transparente' : 'blanco',
+    pedido: typeof body?.pedido === 'string' ? body.pedido.slice(0, 1000) : '',
+    creativo: body?.creativo === true,
+    enderezada: body?.enderezada === true,
+  };
+}
+
+const resolucionDe = (valor: unknown) => (['1K', '1.5K', '2K'].includes(valor as string) ? (valor as string) : '2K');
 
 function ipDe(c: Context): string {
   try {
@@ -175,7 +201,7 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
     try {
       // The configured model; the administrator may override it per request to compare.
       const modelo = esAdmin(c) && p.body?.modelo ? String(p.body.modelo) : (await leerConfig()).modelos.analisis;
-      const resultado = await analyze(p.key, modelo, p.imagen);
+      const resultado = await analyze(p.key, modelo, p.imagen, (await textosPublicados()).analisis);
       let idServidor: string | undefined;
       if (esProyecto(p.body?.proyecto)) {
         idServidor = nuevoId('analisis');
@@ -195,12 +221,17 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
   app.post('/redibujar', LIMITE_IMAGEN, async (c) => {
     const p = await prepararPeticionIA(c);
     if ('respuesta' in p) return p.respuesta;
-    const prompt = String(p.body?.prompt ?? '').trim();
-    if (!prompt) return c.json({ error: 'Falta la instrucción para el redibujo.' }, 400);
-    const resolution = ['1K', '1.5K', '2K'].includes(p.body?.resolucion) ? p.body.resolucion : '2K';
-    const background = p.body?.fondo === 'transparente' ? 'transparent' : 'opaque';
+    const opciones = opcionesRedibujo(p.body);
+    const analisis = leerAnalisis(p.body?.analisis);
+    // The instruction is built here from the published templates. Only the
+    // administrator may send one written by hand (the editor in the redraw step).
+    const manual = esAdmin(c) && typeof p.body?.prompt === 'string' ? p.body.prompt.trim().slice(0, 20000) : '';
+    if (!manual && !analisis) return c.json({ error: 'Falta el análisis de la imagen. Vuelve al paso «Analizar».' }, 400);
+    const resolution = resolucionDe(p.body?.resolucion);
+    const background = opciones.fondo === 'transparente' ? 'transparent' : 'opaque';
     const seed = Number.isInteger(p.body?.semilla) ? p.body.semilla : undefined;
     try {
+      const prompt = manual || construirPromptRedibujo(analisis!, opciones, await textosPublicados());
       const modelo = (await leerConfig()).modelos.redibujo;
       const resultado = await redraw(p.key, p.imagen, prompt, { resolution, background, seed }, modelo, await parametrosDe(modelo));
       let idServidor: string | undefined;
@@ -211,7 +242,11 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
           await guardarEnDisco(
             p.body.proyecto,
             `${idServidor}.json`,
-            JSON.stringify({ costeUsd: resultado.costeUsd, ms: resultado.ms, resolucion: resolution, fondo: background, prompt }, null, 2),
+            JSON.stringify(
+              { costeUsd: resultado.costeUsd, ms: resultado.ms, resolucion: resolution, fondo: background, plantilla: manual ? 'manual' : plantillaDe(opciones), prompt },
+              null,
+              2,
+            ),
           );
         } catch (error) {
           console.error('[disco] no se pudo guardar el redibujo:', error);
@@ -399,6 +434,120 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
   });
 
   app.get('/admin/cambios', async (c) => c.json({ cambios: await leerCambios() }));
+
+  // ---------------------------------------------------------------- admin: prompts
+
+  app.get('/admin/prompts', async (c) => c.json({ prompts: await estadoPrompts() }));
+
+  /** Drafts sent from the panel, checked like a save would check them. */
+  function leerBorradores(entrada: unknown): { textos: Partial<Record<IdPrompt, string>>; errores: string[] } {
+    const textos: Partial<Record<IdPrompt, string>> = {};
+    const errores: string[] = [];
+    if (entrada && typeof entrada === 'object') {
+      for (const [id, texto] of Object.entries(entrada)) {
+        if (!esIdPrompt(id) || typeof texto !== 'string') continue;
+        errores.push(...validarPlantilla(id, texto));
+        textos[id] = texto;
+      }
+    }
+    return { textos, errores };
+  }
+
+  app.put('/admin/prompts/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!esIdPrompt(id)) return c.json({ error: 'Instrucción desconocida.' }, 404);
+    const body = await c.req.json().catch(() => null);
+    const texto = String(body?.texto ?? '').replace(/\r\n/g, '\n');
+    const errores = validarPlantilla(id, texto);
+    if (errores.length) return c.json({ error: errores.join(' '), errores }, 400);
+    const version = await publicarPrompt(id, texto, String(body?.nota ?? '').trim(), quien(c));
+    return c.json({ ok: true, version });
+  });
+
+  app.post('/admin/prompts/:id/restaurar', async (c) => {
+    const id = c.req.param('id');
+    if (!esIdPrompt(id)) return c.json({ error: 'Instrucción desconocida.' }, 404);
+    const body = await c.req.json().catch(() => null);
+    try {
+      return c.json({ ok: true, version: await restaurarPrompt(id, Number(body?.version), quien(c)) });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : String(error) }, 400);
+    }
+  });
+
+  /** The redraw instruction that a set of drafts would produce. Free: nothing is sent to the AI. */
+  app.post('/admin/prompts/vista', async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const { textos, errores } = leerBorradores(body?.borradores);
+    const opciones = opcionesRedibujo(body);
+    const analisis = leerAnalisis(body?.analisis);
+    const prompt = construirPromptRedibujo(analisis ?? ANALISIS_EJEMPLO, opciones, { ...(await textosPublicados()), ...textos });
+    return c.json({ prompt, plantilla: plantillaDe(opciones), ejemplo: !analisis, errores });
+  });
+
+  /**
+   * Runs a draft against a real image (this one is paid). With `comparar`, the
+   * published version runs too, so the two results sit side by side. The
+   * redraw needs an analysis: the page sends back the one from a previous test
+   * of the same image, or a new one is made with the published analysis prompt.
+   */
+  app.post('/admin/prompts/probar', LIMITE_IMAGEN, async (c) => {
+    const p = await prepararPeticionIA(c);
+    if ('respuesta' in p) return p.respuesta;
+    const id = p.body?.id;
+    if (!esIdPrompt(id)) return c.json({ error: 'Instrucción desconocida.' }, 400);
+    const borrador = String(p.body?.texto ?? '').replace(/\r\n/g, '\n');
+    const errores = validarPlantilla(id, borrador);
+    if (errores.length) return c.json({ error: errores.join(' '), errores }, 400);
+    const comparar = p.body?.comparar === true;
+    const publicados = await textosPublicados();
+    const config = await leerConfig();
+
+    try {
+      if (id === 'analisis') {
+        const ejecutar = async (etiqueta: string, instruccion: string) => ({ etiqueta, ...(await analyze(p.key, config.modelos.analisis, p.imagen, instruccion)) });
+        const resultados = await Promise.all([
+          ejecutar('Borrador', borrador),
+          ...(comparar ? [ejecutar('Publicada', publicados.analisis)] : []),
+        ]);
+        return c.json({ tipo: 'analisis', resultados });
+      }
+
+      const opciones = opcionesRedibujo(p.body);
+      if (id === 'redibujo_creativo' && !(opciones.creativo && opciones.pedido.trim())) {
+        return c.json({ error: 'Para probar el modo creativo escribe unos cambios en «Cambios que pide el cliente».' }, 400);
+      }
+      let analisisCrudo: unknown = p.body?.analisis;
+      let costeAnalisis: number | null = null;
+      if (!leerAnalisis(analisisCrudo)) {
+        const a = await analyze(p.key, config.modelos.analisis, p.imagen, publicados.analisis);
+        analisisCrudo = a.analisis;
+        costeAnalisis = a.costeUsd;
+      }
+      const analisis = leerAnalisis(analisisCrudo)!;
+      const modelo = config.modelos.redibujo;
+      const parametros = await parametrosDe(modelo);
+      const resolution = resolucionDe(p.body?.resolucion ?? '1K');
+      const background = opciones.fondo === 'transparente' ? 'transparent' : 'opaque';
+      const ejecutar = async (etiqueta: string, textos: Record<IdPrompt, string>) => {
+        const prompt = construirPromptRedibujo(analisis, opciones, textos);
+        return { etiqueta, prompt, ...(await redraw(p.key, p.imagen, prompt, { resolution, background }, modelo, parametros)) };
+      };
+      // Each side settles on its own, so one failed generation does not hide the other.
+      const intentos = await Promise.allSettled([
+        ejecutar('Borrador', { ...publicados, [id]: borrador }),
+        ...(comparar ? [ejecutar('Publicada', publicados)] : []),
+      ]);
+      const resultados = intentos.map((r, i) =>
+        r.status === 'fulfilled'
+          ? r.value
+          : { etiqueta: i === 0 ? 'Borrador' : 'Publicada', error: r.reason instanceof HttpError && r.reason.upstream ? explain(r.reason.status, r.reason.message) : String(r.reason?.message ?? r.reason) },
+      );
+      return c.json({ tipo: 'redibujo', analisis: analisisCrudo, costeAnalisis, resultados });
+    } catch (error) {
+      return respuestaDeError(c, error);
+    }
+  });
 
   app.notFound((c) => c.json({ error: 'Ruta no encontrada.' }, 404));
   app.onError((error, c) => {

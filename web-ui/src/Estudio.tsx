@@ -172,7 +172,8 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
   const puntero = useRef(0); // number of applied actions
   const trazo = useRef<{ mapa: Map<number, number>; valor: number; ultimo: { x: number; y: number } | null } | null>(null);
   const arrastre = useRef<{ x: number; y: number } | null>(null);
-  const ajustado = useRef(false);
+  /** True while the view fits the window; a manual zoom or pan turns it off. */
+  const ajustado = useRef(true);
   const siguienteId = useRef(100);
 
   // ---------------------------------------------------------------- worker
@@ -321,39 +322,41 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
 
   useEffect(dibujar, [dibujar]);
 
-  // Fit to the viewport the first time it has a real size (it may start hidden).
+  /** Fits the image in the viewport, if the viewport has a size (it may be hidden). */
+  const encajar = useCallback(() => {
+    const nodo = visor.current;
+    if (!nodo || !tamano || !nodo.clientWidth || !nodo.clientHeight) return;
+    const s = Math.min(nodo.clientWidth / tamano.w, nodo.clientHeight / tamano.h) * 0.94;
+    setVista({ s, x: (nodo.clientWidth - tamano.w * s) / 2, y: (nodo.clientHeight - tamano.h * s) / 2 });
+  }, [tamano]);
+
+  // The view follows the window (resizing, phone rotation, the step being
+  // shown) until the user zooms or pans by hand; "Ajustar" goes back to that.
   useLayoutEffect(() => {
     const nodo = visor.current;
     if (!nodo || !tamano) return;
-    const ajustar = () => {
-      const vw = nodo.clientWidth;
-      const vh = nodo.clientHeight;
-      if (!vw || !vh || ajustado.current) return;
-      ajustado.current = true;
-      const s = Math.min(vw / tamano.w, vh / tamano.h) * 0.94;
-      setVista({ s, x: (vw - tamano.w * s) / 2, y: (vh - tamano.h * s) / 2 });
+    const seguir = () => {
+      if (ajustado.current) encajar();
     };
-    ajustar();
-    const obs = new ResizeObserver(ajustar);
+    seguir();
+    const obs = new ResizeObserver(seguir);
     obs.observe(nodo);
     return () => obs.disconnect();
-  }, [tamano, activo]);
+  }, [tamano, activo, encajar]);
 
   const ajustarVista = () => {
-    ajustado.current = false;
-    const nodo = visor.current;
-    if (!nodo || !tamano) return;
-    const s = Math.min(nodo.clientWidth / tamano.w, nodo.clientHeight / tamano.h) * 0.94;
     ajustado.current = true;
-    setVista({ s, x: (nodo.clientWidth - tamano.w * s) / 2, y: (nodo.clientHeight - tamano.h * s) / 2 });
+    encajar();
   };
 
-  const zoomEn = (px: number, py: number, factor: number) =>
+  const zoomEn = (px: number, py: number, factor: number) => {
+    ajustado.current = false;
     setVista((v) => {
       const s = Math.min(40, Math.max(0.05, v.s * factor));
       const k = s / v.s;
       return { s, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
     });
+  };
 
   // ---------------------------------------------------------------- history
 
@@ -588,6 +591,7 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
       const dx = event.clientX - arrastre.current.x;
       const dy = event.clientY - arrastre.current.y;
       arrastre.current = { x: event.clientX, y: event.clientY };
+      ajustado.current = false;
       setVista((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
       return;
     }

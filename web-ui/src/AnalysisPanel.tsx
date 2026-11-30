@@ -98,7 +98,8 @@ export default function AnalysisPanel({
       } catch (causa) {
         if (controlador.signal.aborted) return;
         setError(causa instanceof Error ? causa.message : String(causa));
-        setEstado('error');
+        // A failed re-analysis keeps the good one it was replacing.
+        setEstado(forzar ? 'listo' : 'error');
       } finally {
         window.clearInterval(reloj);
       }

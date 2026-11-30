@@ -161,7 +161,9 @@ export default function Visor({
     };
     nodo.addEventListener('wheel', alRodar, { passive: false });
     return () => nodo.removeEventListener('wheel', alRodar);
-  }, [modo, zoomEn]);
+    // An embedded viewer can start empty (no image yet, so no zone to listen
+    // on): attach again once the first image arrives.
+  }, [modo, zoomEn, imagenes.length > 0]);
 
   useEffect(() => {
     if (!activo) return;
@@ -185,8 +187,17 @@ export default function Visor({
     else setLupa(null);
   }, [modo]);
 
+  /** The pane being dragged: once the pointer is captured, events target the zone, not the pane. */
+  const panelActivo = useRef<HTMLElement | null>(null);
+
+  /** The pane under an event: its target, else what is under the pointer, else the one being dragged. */
+  const panelDe = (event: { target: EventTarget | null; clientX: number; clientY: number }) =>
+    (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-panel]') ??
+    document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-panel]') ??
+    panelActivo.current;
+
   const relativo = (event: React.PointerEvent) => {
-    const panel = (event.target as HTMLElement).closest<HTMLElement>('[data-panel]');
+    const panel = panelDe(event);
     if (!panel) return null;
     const r = panel.getBoundingClientRect();
     return { x: event.clientX - r.left, y: event.clientY - r.top };
@@ -196,6 +207,7 @@ export default function Visor({
     if ((event.target as HTMLElement).closest('[data-asa]')) return;
     const p = relativo(event);
     if (!p || modo === 'lupa') return;
+    panelActivo.current = panelDe(event);
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     punteros.current.set(event.pointerId, p);
   };
@@ -226,7 +238,7 @@ export default function Visor({
 
   const alDobleClic = (event: React.MouseEvent) => {
     if (modo === 'lupa') return;
-    const panel = (event.target as HTMLElement).closest<HTMLElement>('[data-panel]');
+    const panel = panelDe(event);
     if (!panel) return;
     const r = panel.getBoundingClientRect();
     if (t.s >= 8) setT(IDENTIDAD);

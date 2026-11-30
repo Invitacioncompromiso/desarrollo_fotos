@@ -824,8 +824,8 @@ export default function App() {
         {file && <EstadoGuardado estado={guardado} />}
 
         {/* Where we are, and what to do now */}
-        <div className="mx-2 hidden min-w-0 flex-1 items-baseline gap-2 md:flex">
-          <span className="shrink-0 text-xs text-muted-foreground">
+        <div className="mx-2 hidden min-w-0 flex-1 items-baseline gap-2 lg:flex">
+          <span className="truncate text-xs text-muted-foreground">
             Paso {indicePaso + 1} de {PASOS.length} · <span className="font-medium text-foreground">{PASOS[indicePaso]?.nombre}</span>
           </span>
           {pista && (
@@ -835,7 +835,7 @@ export default function App() {
           )}
         </div>
 
-        <div className="ms-auto flex shrink-0 items-center gap-1.5 md:ms-0">
+        <div className="ms-auto flex shrink-0 items-center gap-1.5 lg:ms-0">
           {atras && (
             <Button variant="ghost" size="icon-sm" onClick={() => irA(atras!)} title="Paso anterior" aria-label="Paso anterior">
               <ArrowLeftIcon />

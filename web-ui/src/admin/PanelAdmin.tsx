@@ -1,4 +1,5 @@
 import React, { FormEvent, useEffect, useState } from 'react';
+import clsx from 'clsx';
 import {
   ActivityIcon,
   ArrowLeftIcon,
@@ -110,15 +111,15 @@ export default function PanelAdmin({ onVolver, onSesion }: { onVolver: () => voi
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-background text-foreground">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-3 sm:px-5">
-        <Button variant="ghost" size="sm" onClick={onVolver}>
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-card px-2 sm:px-3">
+        <Button variant="ghost" size="sm" onClick={onVolver} aria-label="Volver a la aplicación">
           <ArrowLeftIcon />
-          Volver a la aplicación
+          <span className="hidden sm:inline">Volver a la aplicación</span>
         </Button>
         <div className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
-        <span className="flex items-center gap-2 text-sm font-semibold">
-          <TerminalIcon className="size-4 text-primary" />
-          Panel de desarrollador
+        <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+          <TerminalIcon className="size-4 shrink-0 text-primary" />
+          <span className="truncate">Panel de desarrollador</span>
         </span>
         <div className="ms-auto flex items-center gap-1">
           <ThemeToggle variant="dropdown" />
@@ -131,12 +132,12 @@ export default function PanelAdmin({ onVolver, onSesion }: { onVolver: () => voi
         </div>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-auto">
-        {cargando ? (
-          <div className="flex h-full items-center justify-center text-muted-foreground">
-            <Loader2Icon className="size-5 animate-spin" />
-          </div>
-        ) : !usuario ? (
+      {cargando ? (
+        <div className="flex flex-1 items-center justify-center text-muted-foreground">
+          <Loader2Icon className="size-5 animate-spin" />
+        </div>
+      ) : !usuario ? (
+        <main className="min-h-0 flex-1 overflow-auto">
           <Acceso
             hayAdmin={hayAdmin}
             onEntrar={(u) => {
@@ -144,30 +145,71 @@ export default function PanelAdmin({ onVolver, onSesion }: { onVolver: () => voi
               onSesion(u);
             }}
           />
-        ) : (
-          <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-            <SettingsLayout
-              title="Ajustes del sistema"
-              description="Lo que hay detrás de la web: proveedor de IA, modelos, instrucciones y valores por defecto."
-              nav={SECCIONES}
-              activeHref={seccion}
-              onNavigate={setSeccion}
-            >
-              {seccion === '#general' ? (
-                <General usuario={usuario} />
-              ) : seccion === '#proveedor' ? (
-                <Proveedor />
-              ) : seccion === '#modelos' ? (
-                <Modelos />
-              ) : seccion === '#prompts' ? (
-                <Prompts />
-              ) : (
-                <Proximamente seccion={actual} />
-              )}
-            </SettingsLayout>
-          </div>
-        )}
-      </main>
+        </main>
+      ) : (
+        // Same shape as the app: the section list stays put on the left, and
+        // only the section itself scrolls.
+        <div className="flex min-h-0 flex-1">
+          <aside className="hidden w-64 shrink-0 flex-col overflow-y-auto overscroll-contain border-e border-border bg-card md:flex">
+            <div className="border-b border-border px-4 py-3">
+              <h2 className="text-sm font-semibold">Ajustes del sistema</h2>
+              <p className="text-xs text-muted-foreground">Lo que hay detrás de la web.</p>
+            </div>
+            <nav aria-label="Ajustes" className="flex flex-col gap-0.5 p-2">
+              {SECCIONES.map((s) => {
+                const activa = s.href === seccion;
+                return (
+                  <button
+                    key={s.href}
+                    type="button"
+                    aria-current={activa ? 'page' : undefined}
+                    onClick={() => setSeccion(s.href)}
+                    className={clsx(
+                      'relative flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-start transition focus-ring [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0',
+                      activa ? 'bg-brand-muted text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                    )}
+                  >
+                    {activa && <span className="absolute inset-y-2 -start-2 w-1 rounded-full bg-primary" aria-hidden="true" />}
+                    {s.icon}
+                    <span className="min-w-0 flex-1">
+                      <span className={clsx('flex items-center gap-1.5 text-sm', activa ? 'font-medium' : 'text-foreground/90')}>
+                        {s.title}
+                        {s.fase && <span className="rounded-sm bg-muted px-1 text-[10px] font-normal text-muted-foreground">{s.fase}</span>}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">{s.description}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
+
+          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+            <div className="mx-auto max-w-4xl px-4 py-6 sm:px-8">
+              <SettingsLayout
+                title={actual.title}
+                description={actual.detalle ?? actual.description}
+                nav={SECCIONES}
+                activeHref={seccion}
+                onNavigate={setSeccion}
+                sectionsInSidebar
+              >
+                {seccion === '#general' ? (
+                  <General usuario={usuario} />
+                ) : seccion === '#proveedor' ? (
+                  <Proveedor />
+                ) : seccion === '#modelos' ? (
+                  <Modelos />
+                ) : seccion === '#prompts' ? (
+                  <Prompts />
+                ) : (
+                  <Proximamente seccion={actual} />
+                )}
+              </SettingsLayout>
+            </div>
+          </main>
+        </div>
+      )}
     </div>
   );
 }

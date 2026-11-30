@@ -904,36 +904,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Design mode: impossible to miss, and its controls in one place */}
-      {simular && (
-        <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning/30 bg-warning-muted px-3 py-1.5 text-xs text-warning">
-          <span className="flex items-center gap-1.5 font-semibold">
-            <FlaskConicalIcon className="size-3.5" />
-            Modo diseño
-          </span>
-          <span className="hidden text-warning/90 md:inline">Nada se envía a la IA · sin coste · todos los pasos abiertos · no se guarda</span>
-          <div className="ms-auto flex items-center gap-2">
-            <label className="flex items-center gap-1.5">
-              Simular
-              <select
-                value={fallarSimulado ? 'error' : 'exito'}
-                onChange={(event) => setFallarSimulado(event.target.value === 'error')}
-                className="rounded-md border border-warning/40 bg-card px-1.5 py-0.5 text-xs text-foreground"
-              >
-                <option value="exito">Éxito</option>
-                <option value="error">Error</option>
-              </select>
-            </label>
-            <Button size="xs" variant="outline" onClick={() => void cargarEjemplo()}>
-              Cargar logo de ejemplo
-            </Button>
-            <Button size="xs" variant="ghost" onClick={() => cambiarModoDiseno(false)}>
-              Salir
-            </Button>
-          </div>
-        </div>
-      )}
-
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* ---------------------------------------------- steps rail (bottom bar on a phone) */}
         <nav
@@ -1339,6 +1309,36 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Design mode: impossible to miss, its controls in one place, at the bottom so it takes no room from the work */}
+      {simular && (
+        <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-warning/30 bg-warning-muted px-3 py-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] text-xs text-warning">
+          <span className="flex items-center gap-1.5 font-semibold">
+            <FlaskConicalIcon className="size-3.5" />
+            Modo diseño
+          </span>
+          <span className="hidden text-warning/90 md:inline">Nada se envía a la IA · sin coste · todos los pasos abiertos · no se guarda</span>
+          <div className="ms-auto flex items-center gap-2">
+            <label className="flex items-center gap-1.5">
+              Simular
+              <select
+                value={fallarSimulado ? 'error' : 'exito'}
+                onChange={(event) => setFallarSimulado(event.target.value === 'error')}
+                className="rounded-md border border-warning/40 bg-card px-1.5 py-0.5 text-xs text-foreground"
+              >
+                <option value="exito">Éxito</option>
+                <option value="error">Error</option>
+              </select>
+            </label>
+            <Button size="xs" variant="outline" onClick={() => void cargarEjemplo()}>
+              Cargar logo de ejemplo
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() => cambiarModoDiseno(false)}>
+              Salir
+            </Button>
+          </div>
+        </div>
+      )}
 
       {vistaAdmin && <PanelAdmin onVolver={() => irA(paso)} onSesion={setUsuarioAdmin} />}
     </div>

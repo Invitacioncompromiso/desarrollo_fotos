@@ -26,7 +26,10 @@ import { ThemeToggle } from '@/components/ui/theme-toggle';
 
 import { type ResumenServidor, type UsuarioAdmin, entrar, resumen, salir, sesionActual } from './api';
 import Modelos from './Modelos';
+import Apariencia from './Apariencia';
 import Prompts from './Prompts';
+import Registro from './Registro';
+import ValoresPorDefecto from './Valores';
 import Proveedor from './Proveedor';
 import { Dato } from './piezas';
 
@@ -58,24 +61,21 @@ const SECCIONES: (SettingsNavItem & { fase?: string; detalle?: string })[] = [
     title: 'Valores por defecto',
     description: 'Redibujo, limpieza, trazado',
     icon: <SlidersHorizontalIcon />,
-    fase: '2d',
-    detalle: 'Versiones, resolución, ajustes de limpieza (grano, detalle, halo, tolerancia) y modo de trazado por defecto.',
+    detalle: 'Con qué empieza cada proyecto nuevo: redibujo, limpieza y trazado.',
   },
   {
     href: '#registro',
     title: 'Registro y fallos',
     description: 'Errores y gasto',
     icon: <ActivityIcon />,
-    fase: '2d',
-    detalle: 'Errores recientes (moderación, cortes de red, tiempos de espera) y gasto por día y por modelo.',
+    detalle: 'Gasto por día y por modelo, fallos recientes con su causa real y cambios hechos en este panel.',
   },
   {
     href: '#apariencia',
     title: 'Apariencia',
     description: 'Tema y marca',
     icon: <PaletteIcon />,
-    fase: '2d',
-    detalle: 'Tema por defecto para los usuarios nuevos y, más adelante, el nombre, logo y color de tu marca.',
+    detalle: 'Nombre, lema, logo y color de acento de la web, y el tema para quien aún no ha elegido claro u oscuro.',
   },
 ];
 
@@ -202,6 +202,12 @@ export default function PanelAdmin({ onVolver, onSesion }: { onVolver: () => voi
                   <Modelos />
                 ) : seccion === '#prompts' ? (
                   <Prompts />
+                ) : seccion === '#valores' ? (
+                  <ValoresPorDefecto />
+                ) : seccion === '#registro' ? (
+                  <Registro />
+                ) : seccion === '#apariencia' ? (
+                  <Apariencia />
                 ) : (
                   <Proximamente seccion={actual} />
                 )}

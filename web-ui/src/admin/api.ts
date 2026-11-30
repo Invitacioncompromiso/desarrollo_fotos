@@ -1,6 +1,8 @@
 // Browser side of the admin API (server/app.ts, /api/admin/*). The session is
 // an HttpOnly cookie, so the page never sees or stores the token itself.
 
+import type { Apariencia, Valores } from '../valores-defecto';
+
 export interface UsuarioAdmin {
   id: string;
   email: string;
@@ -104,6 +106,42 @@ export const listaModelos = () => pedir<{ actuales: ModelosElegidos; analisis: M
 export const precioModelo = (id: string) =>
   pedir<{ id: string; lineas: { concepto: string; usd: number; variante?: string }[] }>(`modelos/precio?id=${encodeURIComponent(id)}`);
 export const guardarModelosElegidos = (modelos: ModelosElegidos) => pedir<{ ok: true; actuales: ModelosElegidos }>('modelos', conCuerpo('PUT', modelos));
+
+// ------------------------------------------------------------------ defaults, log, appearance (2d)
+
+export const guardarValoresDefecto = (valores: Valores) => pedir<{ ok: true; valores: Valores }>('valores', conCuerpo('PUT', valores));
+export const guardarApariencia = (apariencia: Apariencia) =>
+  pedir<{ ok: true; apariencia: Apariencia }>('apariencia', conCuerpo('PUT', apariencia));
+
+export interface EventoRegistro {
+  t: number;
+  tipo: 'analisis' | 'redibujo' | 'prueba';
+  ok: boolean;
+  quien: 'cliente' | 'admin';
+  modelo?: string;
+  ms?: number;
+  costeUsd?: number | null;
+  codigo?: string;
+  error?: string;
+}
+
+export interface ResumenRegistro {
+  dias: { dia: string; usd: number; analisis: number; redibujos: number; pruebas: number; errores: number }[];
+  porModelo: { modelo: string; usd: number; llamadas: number; errores: number }[];
+  porCodigo: { codigo: string; veces: number }[];
+  errores: EventoRegistro[];
+  totales: { hoy: number; semana: number; periodo: number; llamadas: number; errores: number; clientes: number };
+}
+
+export interface Cambio {
+  fecha: number;
+  por: string;
+  accion: string;
+  detalle: string;
+}
+
+export const leerRegistro = (dias: number) => pedir<ResumenRegistro>(`registro?dias=${dias}`);
+export const leerCambios = () => pedir<{ cambios: Cambio[] }>('cambios');
 
 // ------------------------------------------------------------------ prompts
 

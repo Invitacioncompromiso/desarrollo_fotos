@@ -59,6 +59,8 @@ import {
   textosPublicados,
   validarPlantilla,
 } from './prompts';
+import { type TipoLlamada, anotar, codigoDeError, resumenRegistro } from './registro';
+import { guardarApariencia, guardarValores, leerApariencia, leerValores } from './valores';
 
 type Entorno = { Variables: { usuario: UsuarioPublico | null } };
 
@@ -157,7 +159,31 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
     await next();
   });
 
+  // ---------------------------------------------------------------- AI call log
+
+  const quienLlama = (c: Context<Entorno>) => (esAdmin(c) ? ('admin' as const) : ('cliente' as const));
+
+  function anotarLlamada(c: Context<Entorno>, tipo: TipoLlamada, r: { modelo?: string; ms?: number; costeUsd?: number | null }) {
+    void anotar({ t: Date.now(), tipo, ok: true, quien: quienLlama(c), modelo: r.modelo, ms: r.ms, costeUsd: r.costeUsd ?? null });
+  }
+
+  function anotarError(c: Context<Entorno>, tipo: TipoLlamada, modelo: string | undefined, error: unknown) {
+    const e = error as HttpError;
+    void anotar({
+      t: Date.now(),
+      tipo,
+      ok: false,
+      quien: quienLlama(c),
+      modelo,
+      codigo: codigoDeError(e ?? {}),
+      error: String(e?.message ?? error).slice(0, 300),
+    });
+  }
+
   // ---------------------------------------------------------------- public
+
+  /** Defaults and brand: what every visitor's page starts from. Nothing internal in it. */
+  app.get('/configuracion', async (c) => c.json({ valores: await leerValores(), apariencia: await leerApariencia() }));
 
   app.get('/estado', async (c) => {
     const configurado = Boolean((await claveIA()).clave);
@@ -198,10 +224,17 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
   app.post('/analizar', LIMITE_IMAGEN, async (c) => {
     const p = await prepararPeticionIA(c);
     if ('respuesta' in p) return p.respuesta;
+    // The configured model; the administrator may override it per request to compare.
+    const modelo = esAdmin(c) && p.body?.modelo ? String(p.body.modelo) : (await leerConfig()).modelos.analisis;
     try {
-      // The configured model; the administrator may override it per request to compare.
-      const modelo = esAdmin(c) && p.body?.modelo ? String(p.body.modelo) : (await leerConfig()).modelos.analisis;
-      const resultado = await analyze(p.key, modelo, p.imagen, (await textosPublicados()).analisis);
+      let resultado;
+      try {
+        resultado = await analyze(p.key, modelo, p.imagen, (await textosPublicados()).analisis);
+        anotarLlamada(c, 'analisis', resultado);
+      } catch (error) {
+        anotarError(c, 'analisis', modelo, error);
+        throw error;
+      }
       let idServidor: string | undefined;
       if (esProyecto(p.body?.proyecto)) {
         idServidor = nuevoId('analisis');
@@ -230,10 +263,17 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
     const resolution = resolucionDe(p.body?.resolucion);
     const background = opciones.fondo === 'transparente' ? 'transparent' : 'opaque';
     const seed = Number.isInteger(p.body?.semilla) ? p.body.semilla : undefined;
+    const modelo = (await leerConfig()).modelos.redibujo;
     try {
       const prompt = manual || construirPromptRedibujo(analisis!, opciones, await textosPublicados());
-      const modelo = (await leerConfig()).modelos.redibujo;
-      const resultado = await redraw(p.key, p.imagen, prompt, { resolution, background, seed }, modelo, await parametrosDe(modelo));
+      let resultado;
+      try {
+        resultado = await redraw(p.key, p.imagen, prompt, { resolution, background, seed }, modelo, await parametrosDe(modelo));
+        anotarLlamada(c, 'redibujo', { ...resultado, modelo });
+      } catch (error) {
+        anotarError(c, 'redibujo', modelo, error);
+        throw error;
+      }
       let idServidor: string | undefined;
       if (esProyecto(p.body?.proyecto)) {
         idServidor = nuevoId('redibujo');
@@ -243,7 +283,7 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
             p.body.proyecto,
             `${idServidor}.json`,
             JSON.stringify(
-              { costeUsd: resultado.costeUsd, ms: resultado.ms, resolucion: resolution, fondo: background, plantilla: manual ? 'manual' : plantillaDe(opciones), prompt },
+              { modelo, costeUsd: resultado.costeUsd, ms: resultado.ms, resolucion: resolution, fondo: background, plantilla: manual ? 'manual' : plantillaDe(opciones), prompt },
               null,
               2,
             ),
@@ -435,6 +475,31 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
 
   app.get('/admin/cambios', async (c) => c.json({ cambios: await leerCambios() }));
 
+  // ---------------------------------------------------------------- admin: defaults, log, appearance
+
+  app.put('/admin/valores', async (c) => {
+    const body = await c.req.json().catch(() => null);
+    if (!body || typeof body !== 'object') return c.json({ error: 'Faltan los valores.' }, 400);
+    return c.json({ ok: true, valores: await guardarValores(body, quien(c)) });
+  });
+
+  app.get('/admin/registro', async (c) => {
+    const dias = [7, 30, 90].includes(Number(c.req.query('dias'))) ? Number(c.req.query('dias')) : 30;
+    return c.json(await resumenRegistro(dias));
+  });
+
+  app.put('/admin/apariencia', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'El logo es demasiado grande (máximo 200 KB).' }, 413) }), async (c) => {
+    const body = await c.req.json().catch(() => null);
+    if (!body || typeof body !== 'object') return c.json({ error: 'Faltan los datos de apariencia.' }, 400);
+    if (body.logo && typeof body.logo === 'string' && body.logo.length > 200 * 1024) {
+      return c.json({ error: 'El logo es demasiado grande (máximo 200 KB).' }, 400);
+    }
+    if (body.logo && !/^data:image\/(png|webp|svg\+xml);base64,/.test(String(body.logo))) {
+      return c.json({ error: 'El logo debe ser PNG, WebP o SVG.' }, 400);
+    }
+    return c.json({ ok: true, apariencia: await guardarApariencia(body, quien(c)) });
+  });
+
   // ---------------------------------------------------------------- admin: prompts
 
   app.get('/admin/prompts', async (c) => c.json({ prompts: await estadoPrompts() }));
@@ -505,7 +570,16 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
 
     try {
       if (id === 'analisis') {
-        const ejecutar = async (etiqueta: string, instruccion: string) => ({ etiqueta, ...(await analyze(p.key, config.modelos.analisis, p.imagen, instruccion)) });
+        const ejecutar = async (etiqueta: string, instruccion: string) => {
+          try {
+            const r = await analyze(p.key, config.modelos.analisis, p.imagen, instruccion);
+            anotarLlamada(c, 'prueba', r);
+            return { etiqueta, ...r };
+          } catch (error) {
+            anotarError(c, 'prueba', config.modelos.analisis, error);
+            throw error;
+          }
+        };
         const resultados = await Promise.all([
           ejecutar('Borrador', borrador),
           ...(comparar ? [ejecutar('Publicada', publicados.analisis)] : []),
@@ -520,7 +594,14 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
       let analisisCrudo: unknown = p.body?.analisis;
       let costeAnalisis: number | null = null;
       if (!leerAnalisis(analisisCrudo)) {
-        const a = await analyze(p.key, config.modelos.analisis, p.imagen, publicados.analisis);
+        let a;
+        try {
+          a = await analyze(p.key, config.modelos.analisis, p.imagen, publicados.analisis);
+          anotarLlamada(c, 'prueba', a);
+        } catch (error) {
+          anotarError(c, 'prueba', config.modelos.analisis, error);
+          throw error;
+        }
         analisisCrudo = a.analisis;
         costeAnalisis = a.costeUsd;
       }
@@ -531,7 +612,14 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
       const background = opciones.fondo === 'transparente' ? 'transparent' : 'opaque';
       const ejecutar = async (etiqueta: string, textos: Record<IdPrompt, string>) => {
         const prompt = construirPromptRedibujo(analisis, opciones, textos);
-        return { etiqueta, prompt, ...(await redraw(p.key, p.imagen, prompt, { resolution, background }, modelo, parametros)) };
+        try {
+          const r = await redraw(p.key, p.imagen, prompt, { resolution, background }, modelo, parametros);
+          anotarLlamada(c, 'prueba', { ...r, modelo });
+          return { etiqueta, prompt, ...r };
+        } catch (error) {
+          anotarError(c, 'prueba', modelo, error);
+          throw error;
+        }
       };
       // Each side settles on its own, so one failed generation does not hide the other.
       const intentos = await Promise.allSettled([

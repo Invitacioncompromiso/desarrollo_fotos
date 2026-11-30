@@ -8,6 +8,7 @@ import { ResultadoAnalisis, prepararImagen } from './analysis';
 import { ErrorApi, Fondo, PeticionRedibujo, Resolucion, Version, costeEstimado, redibujar } from './redraw';
 import { vistaPrompt } from './admin/api';
 import { simulando } from './simulacion';
+import { valoresActuales } from './configuracion';
 import Visor from './Visor';
 import { CabeceraPanel, Espacio, SeccionPanel } from './Espacio';
 
@@ -51,11 +52,11 @@ export default function RedrawPanel({
   elegida: number | null;
   setElegida: (id: number | null) => void;
 }) {
-  const [cantidad, setCantidad] = useState(2);
-  const [resolucion, setResolucion] = useState<Resolucion>('2K');
-  const [fondo, setFondo] = useState<Fondo>('blanco');
+  const [cantidad, setCantidad] = useState(() => valoresActuales().redibujo.versiones);
+  const [resolucion, setResolucion] = useState<Resolucion>(() => valoresActuales().redibujo.resolucion);
+  const [fondo, setFondo] = useState<Fondo>(() => valoresActuales().redibujo.fondo);
   const [extra, setExtra] = useState('');
-  const [creativo, setCreativo] = useState(false);
+  const [creativo, setCreativo] = useState(() => valoresActuales().redibujo.modo === 'creativo');
   const [prompt, setPrompt] = useState('');
   const [editado, setEditado] = useState(false);
   const [verPrompt, setVerPrompt] = useState(false);
@@ -87,6 +88,12 @@ export default function RedrawPanel({
     imagenPreparada.current = null;
     setEditado(false);
     setExtra('');
+    // Each new image starts from the defaults set in the panel.
+    const v = valoresActuales().redibujo;
+    setCantidad(v.versiones);
+    setResolucion(v.resolucion);
+    setFondo(v.fondo);
+    setCreativo(v.modo === 'creativo');
   }, [file]);
 
   const generando = versiones.some((v) => v.estado === 'generando' || v.estado === 'en-cola');

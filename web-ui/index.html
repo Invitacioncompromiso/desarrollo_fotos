@@ -13,7 +13,9 @@
     <script>
       (function () {
         try {
-          var tema = localStorage.getItem('vectorizador:tema') || 'system';
+          // The visitor's choice, else the default theme set in the panel (cached by configuracion.ts).
+          var marca = JSON.parse(localStorage.getItem('vectorizador:marca') || 'null');
+          var tema = localStorage.getItem('vectorizador:tema') || (marca && marca.tema) || 'system';
           var oscuro = tema === 'dark' || (tema === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('dark', oscuro);
         } catch (e) {}

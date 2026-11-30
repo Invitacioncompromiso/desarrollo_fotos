@@ -66,6 +66,7 @@ import PanelAdmin from './admin/PanelAdmin';
 import { type UsuarioAdmin, sesionActual } from './admin/api';
 import type { Version } from './redraw';
 import { aplanar, configurarSimulacion, crearLogoEjemplo, resultadoEjemplo } from './simulacion';
+import { useApariencia, valoresActuales } from './configuracion';
 
 /**
  * Longest edge we hand to the engine, in pixels.
@@ -87,7 +88,11 @@ interface Options {
   mode: Mode;
 }
 
-const defaults: Options = { colors: 8, detail: 0.6, smoothness: 0.5, tolerance: 1.5, mode: 'auto' };
+/** Trace settings to start from: the defaults set in the developer panel. */
+function opcionesIniciales(): Options {
+  const t = valoresActuales().trazado;
+  return { colors: t.colores, detail: t.detalle, smoothness: t.suavidad, tolerance: t.tolerancia, mode: t.modo };
+}
 
 /** Engine presets, now an advanced choice: the analysis and the Studio do the real work. */
 const modos: { id: Mode; nombre: string; opciones: Partial<Options> }[] = [
@@ -210,6 +215,8 @@ export default function App() {
    */
   const [modoDiseno, setModoDiseno] = useState(() => leerAjuste(CLAVE_MODO_DISENO) === '1');
   const [fallarSimulado, setFallarSimulado] = useState(false);
+  /** Name, tagline and logo set in Panel de desarrollador → Apariencia. */
+  const marca = useApariencia();
   const simular = esAdminReal && modoDiseno;
   const [file, setFile] = useState<File | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
@@ -230,7 +237,7 @@ export default function App() {
   const [pasando, setPasando] = useState(false);
 
   const [entrada, setEntrada] = useState<EntradaVector | null>(null);
-  const [options, setOptions] = useState<Options>(defaults);
+  const [options, setOptions] = useState<Options>(opcionesIniciales);
   const [report, setReport] = useState<VectorizeReport | null>(null);
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -431,6 +438,8 @@ export default function App() {
     setEntrada(null);
     setReport(null);
     setDescargado(false);
+    // A new image traces with the defaults set in the panel.
+    setOptions(opcionesIniciales());
     setFile(archivo);
     setSourceUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous);
@@ -767,8 +776,11 @@ export default function App() {
       <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-card px-2 sm:gap-2 sm:px-3">
         {/* Brand (neutral placeholder until the product has its own name and logo) */}
         <button type="button" onClick={() => irA('subir')} className="flex shrink-0 items-center gap-2 rounded-md focus-ring" title="Inicio">
-          <MarcaApp />
-          <span className="hidden text-sm font-semibold tracking-tight xl:inline">Vectorizador</span>
+          {marca.logo ? <img src={marca.logo} alt="" className="size-8 shrink-0 rounded-lg object-contain" /> : <MarcaApp />}
+          <span className="hidden flex-col leading-tight xl:flex">
+            <span className="text-sm font-semibold tracking-tight">{marca.nombre}</span>
+            {marca.lema && <span className="max-w-[14rem] truncate text-[10px] text-muted-foreground">{marca.lema}</span>}
+          </span>
         </button>
 
         <div className="mx-0.5 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />

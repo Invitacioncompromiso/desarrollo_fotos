@@ -24,6 +24,7 @@ import {
 import { Button } from '@/components/ui/button';
 
 import type { Analisis } from './analysis';
+import { valoresActuales } from './configuracion';
 import { BotonIcono as BotonBarra } from './Visor';
 import type { Ajustes, ColorPaleta, MensajeLimpieza, PaletaSugerida, RespuestaLimpieza } from './limpieza.worker';
 
@@ -96,7 +97,11 @@ function paletaInicial(analisis: Analisis | null): ColorEstudio[] {
 }
 
 /** Tested on a real 2K redraw: removes mottling without eating real detail. */
-const ajustesIniciales: Ajustes = { grano: 2, detalleMin: 200, fondo: 'blanco', toleranciaFondo: 20, halo: 1 };
+/** Cleaning settings to start from: the defaults set in the developer panel. */
+function ajustesIniciales(): Ajustes {
+  const { grano, detalleMin, fondo, toleranciaFondo, halo } = valoresActuales().limpieza;
+  return { grano, detalleMin, fondo, toleranciaFondo, halo };
+}
 
 /** Review backdrops: only change what is behind the canvas, never the image. */
 const fondosVista = {
@@ -149,12 +154,12 @@ const Estudio = forwardRef<EstudioRef, EstudioProps>(function Estudio(
   const [tamano, setTamano] = useState<{ w: number; h: number } | null>(null);
   /** The first clean-up waits for the palette fitted to the redraw. */
   const [paletaLista, setPaletaLista] = useState(false);
-  const [separacion, setSeparacion] = useState(10);
+  const [separacion, setSeparacion] = useState(() => valoresActuales().limpieza.separacion);
   const [ajustandoPaleta, setAjustandoPaleta] = useState(false);
   const semillas = useRef<ColorEstudio[]>(paletaInicial(analisis));
   const pedidoPaleta = useRef<{ id: number; registrar: boolean }>({ id: 0, registrar: false });
   /** Latest document, readable from the worker callback without re-subscribing. */
-  const documento = useRef<Documento>({ paleta: [], ajustes: ajustesIniciales });
+  const documento = useRef<Documento>({ paleta: [], ajustes });
 
   const worker = useRef<Worker | null>(null);
   const ultimoId = useRef(0);

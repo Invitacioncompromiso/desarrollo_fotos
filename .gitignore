@@ -9,3 +9,6 @@ web-ui/public/pkg
 
 # Instrucciones de subida a GitHub con el token: solo en local, nunca al repositorio.
 subida_commit.md
+
+# Archivos apartados que no se usan (ver temp/LEEME.md). Contiene datos antiguos: nunca a GitHub.
+temp/

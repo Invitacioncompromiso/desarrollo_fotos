@@ -252,6 +252,8 @@ export default function App() {
   const metaActual = useRef<{ creado: number; miniatura: string } | null>(null);
   /** Step in the address bar when the page loaded, before any redirect. */
   const pasoAlCargar = useRef(pasoDelHash());
+  /** Reloading on a later step reopens the latest project first: don't bounce to «Subir» meanwhile. */
+  const [reabriendo, setReabriendo] = useState(() => Boolean(pasoAlCargar.current && pasoAlCargar.current !== 'subir'));
 
   const worker = useRef<Worker | null>(null);
   const nextId = useRef(0);
@@ -356,7 +358,7 @@ export default function App() {
   // Never show a step whose prerequisites are missing (e.g. a reload on
   // #/limpiar with no image): fall back to the furthest step that is available.
   useEffect(() => {
-    if (vistaAdmin || disponible(paso)) return;
+    if (vistaAdmin || reabriendo || disponible(paso)) return;
     const orden = PASOS.map((p) => p.id);
     const respaldo = orden.slice(0, orden.indexOf(paso)).reverse().find(disponible) ?? 'subir';
     window.history.replaceState(null, '', `#/${respaldo}`);
@@ -419,9 +421,13 @@ export default function App() {
         setProyectos(lista);
         // A reload in the middle of the work reopens the latest project where it was.
         const inicial = pasoAlCargar.current;
-        if (inicial && inicial !== 'subir' && lista[0]) void abrirProyecto(lista[0].id);
+        if (inicial && inicial !== 'subir' && lista[0]) void abrirProyecto(lista[0].id).finally(() => setReabriendo(false));
+        else setReabriendo(false);
       })
-      .catch(() => setProyectos([]));
+      .catch(() => {
+        setProyectos([]);
+        setReabriendo(false);
+      });
     // Once, on load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1295,6 +1301,15 @@ export default function App() {
               )}
             </Espacio>
           </section>
+
+          {reabriendo && (
+            <div role="status" className="absolute inset-0 z-20 flex items-center justify-center bg-background/80">
+              <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2Icon className="size-4 animate-spin text-primary" />
+                Abriendo tu proyecto…
+              </span>
+            </div>
+          )}
 
           {/* Messages float over the work instead of pushing it down */}
           {(error || aviso) && (

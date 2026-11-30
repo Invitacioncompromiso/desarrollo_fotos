@@ -1,15 +1,9 @@
 // Log of every call to the AI (phase 2d): what was asked, by whom (customer or
-// administrator), how long it took, what it cost and how it failed. One JSON
-// line per call in datos/_sistema/registro/AAAA-MM-DD.jsonl: append-only, so a
-// busy day never rewrites a big file, and old days can simply be deleted.
+// administrator), how long it took, what it cost and how it failed. One row per
+// call in the `llamadas` table (db.ts). The first start imports what was paid
+// before the log existed.
 
-import { appendFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-
-import { RAIZ_DATOS, REDRAW_MODEL } from './analyze';
-import { CARPETA_SISTEMA } from './almacen';
-
-const CARPETA = path.join(CARPETA_SISTEMA, 'registro');
+import { bd } from './db';
 
 export type TipoLlamada = 'analisis' | 'redibujo' | 'prueba';
 
@@ -34,10 +28,19 @@ const diaDe = (t: number) => {
 };
 
 /** Never throws: a log that cannot be written must not break the request. */
-export async function anotar(evento: Evento) {
+export async function anotar(e: Evento) {
   try {
-    await mkdir(CARPETA, { recursive: true });
-    await appendFile(path.join(CARPETA, `${diaDe(evento.t)}.jsonl`), `${JSON.stringify(evento)}\n`, 'utf8');
+    await (await bd()).consulta('insert into llamadas (t, tipo, ok, quien, modelo, ms, coste_usd, codigo, error) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [
+      e.t,
+      e.tipo,
+      e.ok,
+      e.quien,
+      e.modelo ?? null,
+      e.ms != null ? Math.round(e.ms) : null,
+      e.costeUsd ?? null,
+      e.codigo ?? null,
+      e.error ?? null,
+    ]);
   } catch (error) {
     console.error('[registro] no se pudo anotar:', error);
   }
@@ -49,71 +52,6 @@ export function codigoDeError(error: { status?: number; message?: string; codigo
   return error.codigo ?? (error.status ? `HTTP_${error.status}` : 'DESCONOCIDO');
 }
 
-async function leerDia(dia: string): Promise<Evento[]> {
-  try {
-    const texto = await readFile(path.join(CARPETA, `${dia}.jsonl`), 'utf8');
-    return texto
-      .split('\n')
-      .filter(Boolean)
-      .flatMap((linea) => {
-        try {
-          return [JSON.parse(linea) as Evento];
-        } catch {
-          return [];
-        }
-      });
-  } catch {
-    return [];
-  }
-}
-
-/**
- * The first time, the log starts from what was paid before it existed: the
- * disk copies the server keeps of every analysis and redraw (their file names
- * carry the time).
- */
-async function importarHistorico() {
-  // A marker file, not the folder: a call may be logged before the first summary.
-  const marca = path.join(CARPETA, '.historico-importado');
-  try {
-    await readFile(marca);
-    return; // done before
-  } catch {
-    // not yet
-  }
-  await mkdir(CARPETA, { recursive: true });
-  await writeFile(marca, new Date().toISOString(), 'utf8');
-  let proyectos: string[] = [];
-  try {
-    proyectos = (await readdir(RAIZ_DATOS)).filter((n) => /^[0-9a-f]{64}$/.test(n));
-  } catch {
-    return;
-  }
-  const eventos: Evento[] = [];
-  for (const proyecto of proyectos) {
-    for (const archivo of await readdir(path.join(RAIZ_DATOS, proyecto)).catch(() => [] as string[])) {
-      const m = /^(analisis|redibujo)-(\d+)-\w+\.json$/.exec(archivo);
-      if (!m) continue;
-      try {
-        const datos = JSON.parse(await readFile(path.join(RAIZ_DATOS, proyecto, archivo), 'utf8'));
-        eventos.push({
-          t: Number(m[2]),
-          tipo: m[1] as TipoLlamada,
-          ok: true,
-          quien: 'cliente',
-          // Redraws saved before the model was recorded all used the original one.
-          modelo: typeof datos.modelo === 'string' ? datos.modelo : m[1] === 'redibujo' ? REDRAW_MODEL : undefined,
-          ms: typeof datos.ms === 'number' ? datos.ms : undefined,
-          costeUsd: typeof datos.costeUsd === 'number' ? datos.costeUsd : null,
-        });
-      } catch {
-        // unreadable copy: skipped
-      }
-    }
-  }
-  for (const evento of eventos.sort((a, b) => a.t - b.t)) await anotar(evento);
-}
-
 export interface ResumenRegistro {
   dias: { dia: string; usd: number; analisis: number; redibujos: number; pruebas: number; errores: number }[];
   porModelo: { modelo: string; usd: number; llamadas: number; errores: number }[];
@@ -123,11 +61,36 @@ export interface ResumenRegistro {
 }
 
 export async function resumenRegistro(numeroDias: number): Promise<ResumenRegistro> {
-  await importarHistorico();
   const hoy = new Date();
   hoy.setHours(0, 0, 0, 0);
-  const etiquetas = Array.from({ length: numeroDias }, (_, i) => diaDe(hoy.getTime() - (numeroDias - 1 - i) * 86_400_000));
-  const porDia = await Promise.all(etiquetas.map(leerDia));
+  const desde = hoy.getTime() - (numeroDias - 1) * 86_400_000;
+  const etiquetas = Array.from({ length: numeroDias }, (_, i) => diaDe(desde + i * 86_400_000));
+  const filas = await (await bd()).consulta<{
+    t: number;
+    tipo: TipoLlamada;
+    ok: boolean;
+    quien: Evento['quien'];
+    modelo: string | null;
+    ms: number | null;
+    coste_usd: number | null;
+    codigo: string | null;
+    error: string | null;
+  }>('select t, tipo, ok, quien, modelo, ms, coste_usd, codigo, error from llamadas where t >= $1 order by t', [desde]);
+
+  const porDia = new Map<string, Evento[]>(etiquetas.map((d) => [d, []]));
+  for (const f of filas) {
+    porDia.get(diaDe(f.t))?.push({
+      t: f.t,
+      tipo: f.tipo,
+      ok: f.ok,
+      quien: f.quien,
+      modelo: f.modelo ?? undefined,
+      ms: f.ms ?? undefined,
+      costeUsd: f.coste_usd,
+      codigo: f.codigo ?? undefined,
+      error: f.error ?? undefined,
+    });
+  }
 
   const modelos = new Map<string, { usd: number; llamadas: number; errores: number }>();
   const codigos = new Map<string, number>();
@@ -136,7 +99,7 @@ export async function resumenRegistro(numeroDias: number): Promise<ResumenRegist
 
   const dias = etiquetas.map((dia, i) => {
     const fila = { dia, usd: 0, analisis: 0, redibujos: 0, pruebas: 0, errores: 0 };
-    for (const e of porDia[i]) {
+    for (const e of porDia.get(dia) ?? []) {
       const usd = e.costeUsd ?? 0;
       fila.usd += usd;
       if (e.tipo === 'analisis') fila.analisis++;

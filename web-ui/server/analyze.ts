@@ -12,7 +12,8 @@ import path from 'node:path';
 // the browser. If the tab is closed or reloaded mid-request, the result is
 // still on disk and the page restores it from /api/recuperar.
 
-export const RAIZ_DATOS = path.resolve(process.cwd(), 'datos');
+/** Saved images and the local database. On a server, a mounted volume (VECTORIZADOR_DATOS). */
+export const RAIZ_DATOS = path.resolve(process.env.VECTORIZADOR_DATOS || path.join(process.cwd(), 'datos'));
 /** Project ids are SHA-256 hex digests; anything else is refused (no path tricks). */
 export const esProyecto = (valor: unknown): valor is string => typeof valor === 'string' && /^[a-f0-9]{64}$/.test(valor);
 

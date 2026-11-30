@@ -13,7 +13,7 @@
 // A line left empty only because of a missing value or a skipped block is
 // removed, and runs of blank lines collapse to one.
 
-import { actualizarJson, leerJson } from './almacen';
+import { bd } from './db';
 import { registrarCambio } from './config';
 
 export type IdPrompt = 'analisis' | 'redibujo_fiel' | 'redibujo_creativo' | 'foto';
@@ -233,56 +233,63 @@ interface VersionGuardada {
   nota: string;
 }
 
-type Almacen = Partial<Record<IdPrompt, { versiones: VersionGuardada[]; publicada: number }>>;
-
-const ARCHIVO = 'prompts';
+/** Versions kept per instruction (the published one is never removed). */
 const MAX_VERSIONES = 60;
 
-const leerAlmacen = () => leerJson<Almacen>(ARCHIVO, {});
+/** Published text per instruction, from the tables prompt_versiones and prompt_publicado. */
+async function publicadas(): Promise<Map<string, { n: number; texto: string }>> {
+  const filas = await (await bd()).consulta<{ prompt: string; n: number; texto: string }>(
+    'select p.prompt, p.n, v.texto from prompt_publicado p join prompt_versiones v on v.prompt = p.prompt and v.n = p.n',
+  );
+  return new Map(filas.map((f) => [f.prompt, { n: f.n, texto: f.texto }]));
+}
 
 /** Texts in use now: the published version of each, or the built-in default. */
 export async function textosPublicados(): Promise<Record<IdPrompt, string>> {
-  const almacen = await leerAlmacen();
+  const mapa = await publicadas();
   const salida = {} as Record<IdPrompt, string>;
-  for (const d of DEFINICIONES) {
-    const entrada = almacen[d.id];
-    salida[d.id] = entrada?.versiones.find((v) => v.n === entrada.publicada)?.texto ?? d.porDefecto;
-  }
+  for (const d of DEFINICIONES) salida[d.id] = mapa.get(d.id)?.texto ?? d.porDefecto;
   return salida;
 }
 
 /** Everything the panel shows: definitions, published text and history (newest first). */
 export async function estadoPrompts() {
-  const almacen = await leerAlmacen();
-  return DEFINICIONES.map((d) => {
-    const entrada = almacen[d.id];
-    const publicada = entrada?.publicada ?? 0;
-    return {
-      id: d.id,
-      titulo: d.titulo,
-      descripcion: d.descripcion,
-      destino: d.destino,
-      variables: d.variables,
-      porDefecto: d.porDefecto,
-      publicada,
-      texto: entrada?.versiones.find((v) => v.n === publicada)?.texto ?? d.porDefecto,
-      versiones: [...(entrada?.versiones ?? [])].reverse(),
-    };
-  });
+  const mapa = await publicadas();
+  const versiones = await (await bd()).consulta<VersionGuardada & { prompt: string }>(
+    'select prompt, n, texto, fecha, por, nota from prompt_versiones order by n desc',
+  );
+  return DEFINICIONES.map((d) => ({
+    id: d.id,
+    titulo: d.titulo,
+    descripcion: d.descripcion,
+    destino: d.destino,
+    variables: d.variables,
+    porDefecto: d.porDefecto,
+    publicada: mapa.get(d.id)?.n ?? 0,
+    texto: mapa.get(d.id)?.texto ?? d.porDefecto,
+    versiones: versiones.filter((v) => v.prompt === d.id).map(({ n, texto, fecha, por, nota }) => ({ n, texto, fecha, por, nota })),
+  }));
 }
 
 /** Saves a new version and publishes it at once. */
 export async function publicarPrompt(id: IdPrompt, texto: string, nota: string, por: string): Promise<number> {
-  let n = 0;
-  await actualizarJson<Almacen>(ARCHIVO, {}, (almacen) => {
-    const entrada = almacen[id] ?? { versiones: [], publicada: 0 };
-    n = (entrada.versiones.at(-1)?.n ?? 0) + 1;
-    entrada.versiones.push({ n, texto, fecha: Date.now(), por, nota: nota.slice(0, 200) });
+  const n = await (await bd()).transaccion(async (tx) => {
+    // Locks this instruction's row so two saves get consecutive numbers.
+    await tx.consulta('insert into prompt_publicado (prompt, n) values ($1, 0) on conflict do nothing', [id]);
+    await tx.consulta('select n from prompt_publicado where prompt = $1 for update', [id]);
+    const [{ siguiente }] = await tx.consulta<{ siguiente: number }>('select coalesce(max(n), 0) + 1 as siguiente from prompt_versiones where prompt = $1', [id]);
+    await tx.consulta('insert into prompt_versiones (prompt, n, texto, fecha, por, nota) values ($1, $2, $3, $4, $5, $6)', [
+      id,
+      siguiente,
+      texto,
+      Date.now(),
+      por,
+      nota.slice(0, 200),
+    ]);
+    await tx.consulta('update prompt_publicado set n = $2 where prompt = $1', [id, siguiente]);
     // Old versions go, but never the one that is published.
-    while (entrada.versiones.length > MAX_VERSIONES) entrada.versiones.shift();
-    entrada.publicada = n;
-    almacen[id] = entrada;
-    return almacen;
+    await tx.consulta('delete from prompt_versiones where prompt = $1 and n <= $2 and n <> $3', [id, siguiente - MAX_VERSIONES, siguiente]);
+    return Number(siguiente);
   });
   await registrarCambio(por, 'Publicó una instrucción', `${definicion(id).titulo}: versión ${n}${nota ? ` — ${nota}` : ''}`);
   return n;
@@ -290,8 +297,10 @@ export async function publicarPrompt(id: IdPrompt, texto: string, nota: string, 
 
 /** Publishes an older version again (0 = the built-in default), as a new version. */
 export async function restaurarPrompt(id: IdPrompt, version: number, por: string): Promise<number> {
-  const almacen = await leerAlmacen();
-  const texto = version === 0 ? definicion(id).porDefecto : almacen[id]?.versiones.find((v) => v.n === version)?.texto;
+  const texto =
+    version === 0
+      ? definicion(id).porDefecto
+      : (await (await bd()).consulta<{ texto: string }>('select texto from prompt_versiones where prompt = $1 and n = $2', [id, version]))[0]?.texto;
   if (texto === undefined) throw new Error('Esa versión ya no existe.');
   return publicarPrompt(id, texto, version === 0 ? 'Restaurada la original' : `Restaurada la versión ${version}`, por);
 }

@@ -5,6 +5,8 @@
 // @hono/node-server. Routes live under /api.
 
 import { getConnInfo } from '@hono/node-server/conninfo';
+import { randomBytes } from 'node:crypto';
+
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -26,6 +28,8 @@ import {
   DURACION_SESION_MS,
   type UsuarioPublico,
   anotarFallo,
+  borrarUsuario,
+  guardarUsuario,
   cerrarSesion,
   comprobarCredenciales,
   crearSesion,
@@ -69,10 +73,14 @@ export interface OpcionesApp {
   claveOpenRouter: () => string | undefined;
   /** Master key that encrypts keys saved from the panel (VECTORIZADOR_CLAVE_MAESTRA). */
   claveMaestra: () => string | undefined;
-  /** web-ui/.env, where a missing master key is generated. */
-  rutaEnv: string;
-  /** Secure cookies need HTTPS, which production has and localhost does not. */
+  /** web-ui/.env, where a missing master key is generated (this PC). Null on a server. */
+  rutaEnv: string | null;
+  /** The real server (not `npx vite`): no development-only routes. */
   produccion: boolean;
+  /** Session cookie only over HTTPS. On with a domain and certificate; off on a local network over http. */
+  cookieSegura?: boolean;
+  /** Behind a proxy (Easypanel's Traefik): the visitor's IP is in X-Forwarded-For. */
+  detrasDeProxy?: boolean;
 }
 
 const LIMITE_IMAGEN = bodyLimit({
@@ -92,13 +100,21 @@ function opcionesRedibujo(body: any): OpcionesRedibujo {
 
 const resolucionDe = (valor: unknown) => (['1K', '1.5K', '2K'].includes(valor as string) ? (valor as string) : '2K');
 
-function ipDe(c: Context): string {
+function ipDe(c: Context, detrasDeProxy = false): string {
+  // Behind a proxy every request comes from the proxy itself: the visitor is the
+  // first address of X-Forwarded-For. Only trusted when we know there is one.
+  if (detrasDeProxy) {
+    const reenviada = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+    if (reenviada) return reenviada;
+  }
   try {
     return getConnInfo(c).remote.address ?? 'desconocida';
   } catch {
     return 'desconocida';
   }
 }
+
+const esLocal = (ip: string) => ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 
 const esAdmin = (c: Context<Entorno>) => c.get('usuario')?.rol === 'admin';
 
@@ -148,7 +164,7 @@ function sinDatosInternos<T extends Record<string, unknown>>(c: Context<Entorno>
   return resto as Partial<T>;
 }
 
-export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }: OpcionesApp) {
+export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion, cookieSegura = false, detrasDeProxy = false }: OpcionesApp) {
   const opcionesClaves = { claveMaestra, rutaEnv, claveEnv: claveOpenRouter };
   const claveIA = () => claveIAEfectiva(opcionesClaves);
   const app = new Hono<Entorno>().basePath('/api');
@@ -305,7 +321,7 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
   app.get('/admin/sesion', async (c) => c.json({ usuario: c.get('usuario'), hayAdmin: await hayAdmin() }));
 
   app.post('/admin/entrar', async (c) => {
-    const ip = ipDe(c);
+    const ip = ipDe(c, detrasDeProxy);
     const minutos = minutosBloqueado(ip);
     if (minutos) return c.json({ error: `Demasiados intentos. Vuelve a intentarlo en ${minutos} min.` }, 429);
     const body = await c.req.json().catch(() => null);
@@ -323,12 +339,29 @@ export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }:
     setCookie(c, COOKIE_SESION, token, {
       httpOnly: true,
       sameSite: 'Strict',
-      secure: produccion,
+      secure: cookieSegura,
       path: '/',
       maxAge: Math.floor(DURACION_SESION_MS / 1000),
     });
     return c.json({ usuario });
   });
+
+  // Development only (never on the server): a temporary administrator for the
+  // automated browser tests, created when they start and deleted when they end,
+  // so no test account is left behind. Answers only to this same PC.
+  if (!produccion) {
+    const EMAIL_PRUEBAS = 'pruebas-temporales@local.test';
+    app.post('/dev/cuenta-pruebas', async (c) => {
+      if (!esLocal(ipDe(c))) return c.json({ error: 'Solo desde este equipo.' }, 403);
+      const contrasena = randomBytes(18).toString('base64url');
+      await guardarUsuario(EMAIL_PRUEBAS, 'Pruebas automáticas (temporal)', 'admin', contrasena);
+      return c.json({ email: EMAIL_PRUEBAS, contrasena });
+    });
+    app.delete('/dev/cuenta-pruebas', async (c) => {
+      if (!esLocal(ipDe(c))) return c.json({ error: 'Solo desde este equipo.' }, 403);
+      return c.json({ borrada: await borrarUsuario(EMAIL_PRUEBAS) });
+    });
+  }
 
   app.post('/admin/salir', async (c) => {
     await cerrarSesion(getCookie(c, COOKIE_SESION));

@@ -1,4 +1,4 @@
-// Accounts and sessions, stored locally (see almacen.ts).
+// Accounts and sessions, in the database (tables usuarios and sesiones, db.ts).
 //
 // - Passwords: scrypt (built into Node), random salt, compared in constant time.
 //   Format: scrypt$N$r$p$saltB64$hashB64 — shared with scripts/crear-admin.mjs.
@@ -6,10 +6,10 @@
 //   stored, so reading the sessions file does not let anyone log in.
 // - Login attempts are rate-limited per IP address.
 
-import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
-import { actualizarJson, leerJson } from './almacen';
+import { bd } from './db';
 
 const scrypt = promisify(scryptCb) as (clave: string, sal: Buffer, largo: number, opciones: { N: number; r: number; p: number }) => Promise<Buffer>;
 
@@ -66,21 +66,32 @@ const HASH_SEÑUELO = 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$' + Buffer.allo
 
 // ------------------------------------------------------------------ users
 
-const publico = ({ id, email, nombre, rol }: Usuario): UsuarioPublico => ({ id, email, nombre, rol });
-
-async function usuarios(): Promise<Usuario[]> {
-  return (await leerJson<{ usuarios: Usuario[] }>('usuarios', { usuarios: [] })).usuarios;
-}
-
 export async function hayAdmin(): Promise<boolean> {
-  return (await usuarios()).some((u) => u.rol === 'admin');
+  return (await (await bd()).consulta("select 1 from usuarios where rol = 'admin' limit 1")).length > 0;
 }
 
 /** Returns the account on success, null otherwise (without saying which part was wrong). */
 export async function comprobarCredenciales(email: string, contrasena: string): Promise<UsuarioPublico | null> {
-  const usuario = (await usuarios()).find((u) => u.email === email.trim().toLowerCase());
+  const [usuario] = await (await bd()).consulta<Usuario>('select id, email, nombre, rol, hash from usuarios where email = $1', [email.trim().toLowerCase()]);
   const valida = await verificarContrasena(contrasena, usuario?.hash ?? HASH_SEÑUELO);
-  return usuario && valida ? publico(usuario) : null;
+  return usuario && valida ? { id: usuario.id, email: usuario.email, nombre: usuario.nombre, rol: usuario.rol } : null;
+}
+
+/** Creates an account, or updates the name, role and password of an existing email. */
+export async function guardarUsuario(email: string, nombre: string, rol: Rol, contrasena: string): Promise<UsuarioPublico> {
+  const hash = await cifrarContrasena(contrasena);
+  const [fila] = await (await bd()).consulta<UsuarioPublico>(
+    `insert into usuarios (id, email, nombre, rol, hash, creado) values ($1, $2, $3, $4, $5, $6)
+     on conflict (email) do update set nombre = excluded.nombre, rol = excluded.rol, hash = excluded.hash
+     returning id, email, nombre, rol`,
+    [randomUUID(), email.trim().toLowerCase(), nombre, rol, hash, Date.now()],
+  );
+  return fila;
+}
+
+/** Deletes an account; its sessions go with it (foreign key). */
+export async function borrarUsuario(email: string): Promise<boolean> {
+  return (await (await bd()).consulta('delete from usuarios where email = $1 returning id', [email.trim().toLowerCase()])).length > 0;
 }
 
 // ------------------------------------------------------------------ sessions
@@ -90,32 +101,31 @@ const huellaDe = (token: string) => createHash('sha256').update(token).digest('h
 export async function crearSesion(usuarioId: string, ip: string): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   const ahora = Date.now();
-  await actualizarJson<{ sesiones: Sesion[] }>('sesiones', { sesiones: [] }, ({ sesiones }) => ({
-    sesiones: [
-      // Expired sessions are swept on every login.
-      ...sesiones.filter((s) => s.expira > ahora),
-      { huella: huellaDe(token), usuarioId, creada: ahora, expira: ahora + DURACION_SESION_MS, ip },
-    ],
-  }));
+  const b = await bd();
+  // Expired sessions are swept on every login.
+  await b.consulta('delete from sesiones where expira <= $1', [ahora]);
+  await b.consulta('insert into sesiones (huella, usuario_id, creada, expira, ip) values ($1, $2, $3, $4, $5)', [
+    huellaDe(token),
+    usuarioId,
+    ahora,
+    ahora + DURACION_SESION_MS,
+    ip,
+  ]);
   return token;
 }
 
 export async function usuarioDeSesion(token: string | undefined): Promise<UsuarioPublico | null> {
   if (!token) return null;
-  const huella = huellaDe(token);
-  const { sesiones } = await leerJson<{ sesiones: Sesion[] }>('sesiones', { sesiones: [] });
-  const sesion = sesiones.find((s) => s.huella === huella && s.expira > Date.now());
-  if (!sesion) return null;
-  const usuario = (await usuarios()).find((u) => u.id === sesion.usuarioId);
-  return usuario ? publico(usuario) : null;
+  const [usuario] = await (await bd()).consulta<UsuarioPublico>(
+    'select u.id, u.email, u.nombre, u.rol from sesiones s join usuarios u on u.id = s.usuario_id where s.huella = $1 and s.expira > $2',
+    [huellaDe(token), Date.now()],
+  );
+  return usuario ?? null;
 }
 
 export async function cerrarSesion(token: string | undefined): Promise<void> {
   if (!token) return;
-  const huella = huellaDe(token);
-  await actualizarJson<{ sesiones: Sesion[] }>('sesiones', { sesiones: [] }, ({ sesiones }) => ({
-    sesiones: sesiones.filter((s) => s.huella !== huella),
-  }));
+  await (await bd()).consulta('delete from sesiones where huella = $1', [huellaDe(token)]);
 }
 
 // ------------------------------------------------------------------ rate limit

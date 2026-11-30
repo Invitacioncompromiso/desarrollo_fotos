@@ -1,5 +1,5 @@
 // System configuration edited from the developer panel: the AI provider's keys
-// (encrypted) and the models in use. Stored locally (see almacen.ts).
+// (encrypted) and the models in use, in the database (almacen.ts, db.ts).
 //
 // Keys are encrypted with AES-256-GCM using a master key from web-ui/.env
 // (VECTORIZADOR_CLAVE_MAESTRA). If it is missing it is generated once and
@@ -10,6 +10,7 @@ import { appendFile, readFile } from 'node:fs/promises';
 
 import { DEFAULT_MODEL, REDRAW_MODEL } from './analyze';
 import { actualizarJson, leerJson } from './almacen';
+import { bd } from './db';
 
 interface Cifrado {
   iv: string;
@@ -41,10 +42,14 @@ export const leerConfig = async (): Promise<Configuracion> => {
 // ------------------------------------------------------------------ encryption
 
 export interface OpcionesClaves {
-  /** Read from .env on each call. */
+  /** Read from .env (or the server's environment) on each call. */
   claveMaestra: () => string | undefined;
-  /** .env file, where a missing master key is appended. */
-  rutaEnv: string;
+  /**
+   * .env file, where a missing master key is appended (this PC). Null on a
+   * server: there the key must come from its environment variables, because a
+   * generated one would be lost with the container and every saved key with it.
+   */
+  rutaEnv: string | null;
 }
 
 const NOMBRE_MAESTRA = 'VECTORIZADOR_CLAVE_MAESTRA';
@@ -53,6 +58,9 @@ let maestraGenerada: string | null = null;
 async function obtenerMaestra({ claveMaestra, rutaEnv }: OpcionesClaves): Promise<Buffer> {
   const existente = claveMaestra() ?? maestraGenerada;
   if (existente) return Buffer.from(existente, 'base64');
+  if (!rutaEnv) {
+    throw new Error(`Falta la variable de entorno ${NOMBRE_MAESTRA} en el servidor (en Easypanel: servicio de la app → Environment). Sin ella no se pueden guardar claves cifradas.`);
+  }
   // First use: create it and keep it in .env (git-ignored).
   const nueva = randomBytes(32).toString('base64');
   const actual = await readFile(rutaEnv, 'utf8').catch(() => '');
@@ -138,10 +146,9 @@ export interface Cambio {
 }
 
 export async function registrarCambio(por: string, accion: string, detalle: string) {
-  await actualizarJson<{ cambios: Cambio[] }>('auditoria', { cambios: [] }, ({ cambios }) => ({
-    // The most recent 300 changes are kept.
-    cambios: [{ fecha: Date.now(), por, accion, detalle }, ...cambios].slice(0, 300),
-  }));
+  await (await bd()).consulta('insert into cambios (fecha, por, accion, detalle) values ($1, $2, $3, $4)', [Date.now(), por, accion, detalle]);
 }
 
-export const leerCambios = async () => (await leerJson<{ cambios: Cambio[] }>('auditoria', { cambios: [] })).cambios;
+/** The most recent changes first. */
+export const leerCambios = async (limite = 300) =>
+  (await bd()).consulta<Cambio>('select fecha, por, accion, detalle from cambios order by id desc limit $1', [limite]);

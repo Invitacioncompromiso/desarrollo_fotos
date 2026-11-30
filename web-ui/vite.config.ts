@@ -42,6 +42,8 @@ export default defineConfig(({ mode }) => ({
       claveMaestra: () => loadEnv(mode, process.cwd(), '').VECTORIZADOR_CLAVE_MAESTRA || undefined,
       rutaEnv: path.resolve(process.cwd(), '.env'),
       produccion: false,
+      // A local DATABASE_URL in .env uses that PostgreSQL; without it, PGlite in datos/.
+      cookieSegura: false,
     }),
   ],
   server: {

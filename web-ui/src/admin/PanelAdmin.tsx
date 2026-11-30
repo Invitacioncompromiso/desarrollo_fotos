@@ -257,7 +257,7 @@ function Acceso({ hayAdmin, onEntrar }: { hayAdmin: boolean; onEntrar: (u: Usuar
             <AlertTitle>Aún no hay cuenta de administrador</AlertTitle>
             <AlertDescription>
               Créala en una terminal, dentro de la carpeta <code>web-ui</code>:
-              <code className="mt-1 block rounded-sm bg-muted px-2 py-1 font-mono text-xs text-foreground">npm run crear-admin</code>
+              <code className="mt-1 block rounded-sm bg-muted px-2 py-1 font-mono text-xs text-foreground">node scripts/crear-admin.mjs</code>
             </AlertDescription>
           </Alert>
         )}
@@ -330,7 +330,7 @@ function General({ usuario }: { usuario: UsuarioAdmin }) {
             <Badge>Administrador</Badge>
           </Dato>
           <p className="mt-3 text-xs text-muted-foreground">
-            Para cambiar la contraseña: <code className="font-mono">npm run crear-admin</code> con el mismo correo.
+            Para cambiar la contraseña: <code className="font-mono">node scripts/crear-admin.mjs</code> con el mismo correo (en este PC, con la web cerrada; en el servidor, desde la consola de Easypanel).
           </p>
         </CardContent>
       </Card>

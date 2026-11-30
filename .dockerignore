@@ -1,0 +1,19 @@
+# Nada de esto entra en la imagen: dependencias que se reinstalan, compilados,
+# datos de clientes y, sobre todo, secretos.
+**/node_modules
+**/dist
+**/dist-server
+target
+web-ui/src/pkg
+web-ui/datos
+**/.env
+**/.env.*
+!**/.env.example
+subida_commit.md
+checkpoint.md
+.git
+.github
+benchmarks
+docs
+examples
+**/*.log

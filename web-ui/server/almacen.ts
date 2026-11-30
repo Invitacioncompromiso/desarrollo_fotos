@@ -1,56 +1,34 @@
-// Local storage for the server, in JSON files under web-ui/datos/_sistema/.
-//
-// There is deliberately no database yet: everything runs on this PC. Every
-// read and write goes through this module, so moving to a real database later
-// means replacing this file and nothing that calls it.
+// Single settings documents (provider keys and models, default values, brand),
+// each stored as one JSON value in the `ajustes` table of the database (db.ts).
+// Lists that grow (users, sessions, changes, prompt versions, AI calls) have
+// tables of their own in their modules.
 
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-
-import { RAIZ_DATOS } from './analyze';
-
-/** `_sistema` cannot collide with project folders, which are 64 hex characters. */
-export const CARPETA_SISTEMA = path.join(RAIZ_DATOS, '_sistema');
-
-const rutaDe = (nombre: string) => path.join(CARPETA_SISTEMA, `${nombre}.json`);
-
-/** Writes to the same file are queued, so two requests never interleave. */
-const colas = new Map<string, Promise<unknown>>();
+import { bd } from './db';
 
 export async function leerJson<T>(nombre: string, porDefecto: T): Promise<T> {
-  try {
-    return JSON.parse(await readFile(rutaDe(nombre), 'utf8')) as T;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return porDefecto;
-    throw error;
-  }
+  const filas = await (await bd()).consulta<{ datos: T }>('select datos from ajustes where clave = $1', [nombre]);
+  return filas[0]?.datos ?? porDefecto;
 }
 
-/**
- * Atomic write: the data goes to a temporary file that is then renamed over
- * the real one, so a crash mid-write never leaves a half-written file.
- */
 export async function escribirJson(nombre: string, datos: unknown): Promise<void> {
-  await mkdir(CARPETA_SISTEMA, { recursive: true });
-  const destino = rutaDe(nombre);
-  const temporal = `${destino}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(temporal, JSON.stringify(datos, null, 2), 'utf8');
-  await rename(temporal, destino);
+  await (await bd()).consulta(
+    'insert into ajustes (clave, datos, actualizado) values ($1, $2::jsonb, $3) on conflict (clave) do update set datos = excluded.datos, actualizado = excluded.actualizado',
+    [nombre, JSON.stringify(datos), Date.now()],
+  );
 }
 
 /**
- * Read-modify-write under the file's queue: concurrent updates (two logins at
- * once, say) are applied one after the other instead of overwriting each other.
+ * Read-modify-write in one transaction, with the row locked: two changes at
+ * once (two admins saving) are applied one after the other.
  */
-export function actualizarJson<T>(nombre: string, porDefecto: T, cambio: (actual: T) => T | Promise<T>): Promise<T> {
-  const anterior = colas.get(nombre) ?? Promise.resolve();
-  const siguiente = anterior
-    .catch(() => undefined)
-    .then(async () => {
-      const nuevo = await cambio(await leerJson(nombre, porDefecto));
-      await escribirJson(nombre, nuevo);
-      return nuevo;
-    });
-  colas.set(nombre, siguiente);
-  return siguiente;
+export async function actualizarJson<T>(nombre: string, porDefecto: T, cambio: (actual: T) => T | Promise<T>): Promise<T> {
+  return (await bd()).transaccion(async (tx) => {
+    const filas = await tx.consulta<{ datos: T }>('select datos from ajustes where clave = $1 for update', [nombre]);
+    const nuevo = await cambio(filas[0]?.datos ?? porDefecto);
+    await tx.consulta(
+      'insert into ajustes (clave, datos, actualizado) values ($1, $2::jsonb, $3) on conflict (clave) do update set datos = excluded.datos, actualizado = excluded.actualizado',
+      [nombre, JSON.stringify(nuevo), Date.now()],
+    );
+    return nuevo;
+  });
 }

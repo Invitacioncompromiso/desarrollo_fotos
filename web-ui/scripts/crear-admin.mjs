@@ -1,22 +1,69 @@
 // Creates the administrator account, or resets its password.
 //
-//   npm run crear-admin        (from the web-ui folder)
+//   On this PC (web-ui folder):  node scripts/crear-admin.mjs
+//     (with `npx vite` stopped: the local database can only be open once)
+//   On the server (Easypanel → the app → Console):  node scripts/crear-admin.mjs
 //
 // Asks for email, name and password in the terminal (the password is not
-// shown), then stores the account in datos/_sistema/usuarios.json with the
-// password hashed exactly as server/cuentas.ts expects:
-//   scrypt$N$r$p$saltB64$hashB64
+// shown) and stores the account in the database, hashed exactly as
+// server/cuentas.ts expects: scrypt$N$r$p$saltB64$hashB64
+//   - with DATABASE_URL (environment or .env): that PostgreSQL;
+//   - without it: the local PGlite database in datos/_sistema/postgres.
 
+import { existsSync, readFileSync } from 'node:fs';
 import { randomBytes, randomUUID, scrypt as scryptCb } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { promisify } from 'node:util';
 
 const scrypt = promisify(scryptCb);
-const CARPETA = path.resolve(process.cwd(), 'datos', '_sistema');
-const ARCHIVO = path.join(CARPETA, 'usuarios.json');
 
+/** Same definition as in server/db.ts. */
+const TABLA_USUARIOS = `create table if not exists usuarios (
+  id text primary key, email text not null unique, nombre text not null,
+  rol text not null, hash text not null, creado bigint not null)`;
+
+/** DATABASE_URL from the environment, or from web-ui/.env on this PC. */
+function urlBaseDeDatos() {
+  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
+  try {
+    return /^DATABASE_URL=(.+)$/m.exec(readFileSync(path.resolve(process.cwd(), '.env'), 'utf8'))?.[1]?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** A small { query, end } over PostgreSQL or the local PGlite. */
+async function abrirBaseDeDatos() {
+  const url = urlBaseDeDatos();
+  if (url) {
+    const { default: pg } = await import('pg');
+    const cliente = new pg.Client({ connectionString: url });
+    await cliente.connect();
+    return cliente;
+  }
+  const datos = path.resolve(process.env.VECTORIZADOR_DATOS || path.join(process.cwd(), 'datos'));
+  const carpeta = path.join(datos, '_sistema', 'postgres');
+  const marca = path.join(carpeta, '.en-uso');
+  if (existsSync(marca)) {
+    const pid = Number(readFileSync(marca, 'utf8'));
+    let vivo = false;
+    try {
+      process.kill(pid, 0);
+      vivo = true;
+    } catch {
+      // that process has ended
+    }
+    if (vivo) {
+      console.error('\nLa web está abierta (npx vite) y usa la base de datos local.');
+      console.error('Ciérrala (Ctrl+C en su ventana), ejecuta este comando y vuelve a abrirla.\n');
+      process.exit(1);
+    }
+  }
+  const { PGlite } = await import('@electric-sql/pglite');
+  const db = await PGlite.create(carpeta);
+  return { query: (sql, params) => db.query(sql, params), end: () => db.close() };
+}
 async function cifrar(contrasena) {
   const sal = randomBytes(16);
   const [N, r, p] = [16384, 8, 1];
@@ -79,27 +126,20 @@ async function main() {
     process.exit(1);
   }
 
-  let datos = { usuarios: [] };
-  try {
-    datos = JSON.parse(await readFile(ARCHIVO, 'utf8'));
-  } catch {
-    // First account.
-  }
-
   const hash = await cifrar(contrasena);
-  const existente = datos.usuarios.find((u) => u.email === email);
-  if (existente) {
-    Object.assign(existente, { nombre, rol: 'admin', hash });
-    console.log(`\nContraseña actualizada para ${email}.`);
-  } else {
-    datos.usuarios.push({ id: randomUUID(), email, nombre, rol: 'admin', hash, creado: Date.now() });
-    console.log(`\nAdministrador creado: ${email}.`);
+  const bd = await abrirBaseDeDatos();
+  try {
+    await bd.query(TABLA_USUARIOS);
+    const { rows } = await bd.query(
+      `insert into usuarios (id, email, nombre, rol, hash, creado) values ($1, $2, $3, 'admin', $4, $5)
+       on conflict (email) do update set nombre = excluded.nombre, rol = 'admin', hash = excluded.hash
+       returning (xmax = 0) as nuevo`,
+      [randomUUID(), email, nombre, hash, Date.now()],
+    );
+    console.log(rows[0]?.nuevo ? `\nAdministrador creado: ${email}.` : `\nContraseña actualizada para ${email}.`);
+  } finally {
+    await bd.end();
   }
-
-  await mkdir(CARPETA, { recursive: true });
-  const temporal = `${ARCHIVO}.${process.pid}.tmp`;
-  await writeFile(temporal, JSON.stringify(datos, null, 2), 'utf8');
-  await rename(temporal, ARCHIVO);
   console.log('Ya puedes entrar en la web: menú de usuario → Panel de desarrollador.\n');
 }
 

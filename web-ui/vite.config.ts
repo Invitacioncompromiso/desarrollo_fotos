@@ -39,6 +39,8 @@ export default defineConfig(({ mode }) => ({
     // into client code; only the server reads it.
     servidorApi({
       claveOpenRouter: () => loadEnv(mode, process.cwd(), '').OPENROUTER_API_KEY || undefined,
+      claveMaestra: () => loadEnv(mode, process.cwd(), '').VECTORIZADOR_CLAVE_MAESTRA || undefined,
+      rutaEnv: path.resolve(process.cwd(), '.env'),
       produccion: false,
     }),
   ],

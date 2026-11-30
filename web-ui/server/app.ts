@@ -34,12 +34,27 @@ import {
   minutosBloqueado,
   usuarioDeSesion,
 } from './cuentas';
+import {
+  type CampoClave,
+  claveIAEfectiva,
+  guardarClave,
+  guardarModelos,
+  leerCambios,
+  leerClave,
+  leerConfig,
+  quitarClave,
+} from './config';
+import { creditos, infoClave, modelosAnalisis, modelosRedibujo, parametrosDe, precioRedibujo } from './openrouter-admin';
 
 type Entorno = { Variables: { usuario: UsuarioPublico | null } };
 
 export interface OpcionesApp {
-  /** Read on every request, so editing .env takes effect without restarting. */
+  /** Fallback AI key from .env, read on every request. The panel's key, when set, wins. */
   claveOpenRouter: () => string | undefined;
+  /** Master key that encrypts keys saved from the panel (VECTORIZADOR_CLAVE_MAESTRA). */
+  claveMaestra: () => string | undefined;
+  /** web-ui/.env, where a missing master key is generated. */
+  rutaEnv: string;
   /** Secure cookies need HTTPS, which production has and localhost does not. */
   produccion: boolean;
 }
@@ -105,7 +120,9 @@ function sinDatosInternos<T extends Record<string, unknown>>(c: Context<Entorno>
   return resto as Partial<T>;
 }
 
-export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
+export function crearApp({ claveOpenRouter, claveMaestra, rutaEnv, produccion }: OpcionesApp) {
+  const opcionesClaves = { claveMaestra, rutaEnv, claveEnv: claveOpenRouter };
+  const claveIA = () => claveIAEfectiva(opcionesClaves);
   const app = new Hono<Entorno>().basePath('/api');
 
   // Who is calling: resolved once per request from the session cookie.
@@ -116,9 +133,10 @@ export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
 
   // ---------------------------------------------------------------- public
 
-  app.get('/estado', (c) =>
-    c.json(esAdmin(c) ? { configurado: Boolean(claveOpenRouter()), modeloPorDefecto: DEFAULT_MODEL } : { configurado: Boolean(claveOpenRouter()) }),
-  );
+  app.get('/estado', async (c) => {
+    const configurado = Boolean((await claveIA()).clave);
+    return c.json(esAdmin(c) ? { configurado, modeloPorDefecto: (await leerConfig()).modelos.analisis } : { configurado });
+  });
 
   app.get('/recuperar', async (c) => {
     const proyecto = c.req.query('proyecto');
@@ -137,10 +155,10 @@ export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
 
   /** Common checks for the two paid routes; returns the parsed body or a response. */
   async function prepararPeticionIA(c: Context<Entorno>) {
-    const key = claveOpenRouter();
+    const key = (await claveIA()).clave;
     if (!key) {
-      console.error('[ia] falta OPENROUTER_API_KEY en web-ui/.env');
-      const error = esAdmin(c) ? 'Falta OPENROUTER_API_KEY en web-ui/.env. Añádela y reinicia el servidor.' : 'El servicio no está disponible en este momento. Inténtalo más tarde.';
+      console.error('[ia] no hay clave de la IA (ni en el panel ni en web-ui/.env)');
+      const error = esAdmin(c) ? 'No hay clave de la IA: añádela en Panel de desarrollador → Proveedor de IA.' : 'El servicio no está disponible en este momento. Inténtalo más tarde.';
       return { respuesta: c.json({ error }, 503) };
     }
     const body = await c.req.json().catch(() => null);
@@ -155,7 +173,9 @@ export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
     const p = await prepararPeticionIA(c);
     if ('respuesta' in p) return p.respuesta;
     try {
-      const resultado = await analyze(p.key, String(p.body?.modelo || DEFAULT_MODEL), p.imagen);
+      // The configured model; the administrator may override it per request to compare.
+      const modelo = esAdmin(c) && p.body?.modelo ? String(p.body.modelo) : (await leerConfig()).modelos.analisis;
+      const resultado = await analyze(p.key, modelo, p.imagen);
       let idServidor: string | undefined;
       if (esProyecto(p.body?.proyecto)) {
         idServidor = nuevoId('analisis');
@@ -181,7 +201,8 @@ export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
     const background = p.body?.fondo === 'transparente' ? 'transparent' : 'opaque';
     const seed = Number.isInteger(p.body?.semilla) ? p.body.semilla : undefined;
     try {
-      const resultado = await redraw(p.key, p.imagen, prompt, { resolution, background, seed });
+      const modelo = (await leerConfig()).modelos.redibujo;
+      const resultado = await redraw(p.key, p.imagen, prompt, { resolution, background, seed }, modelo, await parametrosDe(modelo));
       let idServidor: string | undefined;
       if (esProyecto(p.body?.proyecto)) {
         idServidor = nuevoId('redibujo');
@@ -249,16 +270,135 @@ export function crearApp({ claveOpenRouter, produccion }: OpcionesApp) {
     await next();
   });
 
-  app.get('/admin/resumen', (c) => {
-    const clave = claveOpenRouter();
+  app.get('/admin/resumen', async (c) => {
+    const { clave, origen } = await claveIA();
+    const { modelos } = await leerConfig();
     return c.json({
       claveOpenRouter: clave ? `…${clave.slice(-4)}` : null,
-      modeloAnalisis: DEFAULT_MODEL,
-      modeloRedibujo: REDRAW_MODEL,
+      origenClave: origen,
+      modeloAnalisis: modelos.analisis,
+      modeloRedibujo: modelos.redibujo,
       node: process.version,
       activoDesde: Date.now() - Math.round(process.uptime() * 1000),
     });
   });
+
+  // ---------------------------------------------------------------- admin: provider
+  const quien = (c: Context<Entorno>) => c.get('usuario')?.email ?? 'desconocido';
+
+  app.get('/admin/proveedor', async (c) => {
+    const config = await leerConfig();
+    const efectiva = await claveIA();
+    return c.json({
+      proveedor: 'openrouter',
+      clave: efectiva.clave
+        ? {
+            origen: efectiva.origen,
+            fin: efectiva.clave.slice(-4),
+            fecha: config.claveIA?.fecha ?? null,
+            por: config.claveIA?.por ?? null,
+          }
+        : null,
+      // The .env key is still there as a fallback when the panel's is removed.
+      hayClaveEnv: Boolean(claveOpenRouter()),
+      gestion: config.claveGestion ? { fin: config.claveGestion.fin, fecha: config.claveGestion.fecha } : null,
+    });
+  });
+
+  /** Saves a key only after OpenRouter has accepted it. */
+  async function guardarVerificada(c: Context<Entorno>, campo: CampoClave) {
+    const body = await c.req.json().catch(() => null);
+    const clave = String(body?.clave ?? '').trim();
+    if (!/^sk-or-[\w-]{10,}$/.test(clave)) return c.json({ error: 'Eso no parece una clave de OpenRouter (empieza por «sk-or-»).' }, 400);
+    try {
+      const detalle = campo === 'claveIA' ? await infoClave(clave) : await creditos(clave);
+      await guardarClave(campo, clave, quien(c), opcionesClaves);
+      return c.json({ ok: true, fin: clave.slice(-4), detalle });
+    } catch (error) {
+      if (error instanceof HttpError && [401, 403].includes(error.status)) {
+        return c.json(
+          {
+            error:
+              campo === 'claveIA'
+                ? 'OpenRouter rechazó esa clave. Revisa que esté completa y activa.'
+                : 'OpenRouter rechazó esa clave. Para ver el saldo hace falta una «management key», no la clave normal.',
+          },
+          400,
+        );
+      }
+      return respuestaDeError(c, error);
+    }
+  }
+
+  app.put('/admin/proveedor/clave', (c) => guardarVerificada(c, 'claveIA'));
+  app.delete('/admin/proveedor/clave', async (c) => {
+    await quitarClave('claveIA', quien(c));
+    return c.json({ ok: true });
+  });
+
+  app.post('/admin/proveedor/probar', async (c) => {
+    const { clave, origen } = await claveIA();
+    if (!clave) return c.json({ error: 'No hay ninguna clave configurada.' }, 400);
+    try {
+      return c.json({ origen, fin: clave.slice(-4), ...(await infoClave(clave)) });
+    } catch (error) {
+      return respuestaDeError(c, error);
+    }
+  });
+
+  app.put('/admin/proveedor/gestion', (c) => guardarVerificada(c, 'claveGestion'));
+  app.delete('/admin/proveedor/gestion', async (c) => {
+    await quitarClave('claveGestion', quien(c));
+    return c.json({ ok: true });
+  });
+
+  app.get('/admin/proveedor/saldo', async (c) => {
+    const clave = await leerClave('claveGestion', opcionesClaves);
+    if (!clave) return c.json({ error: 'Añade una clave de gestión para ver el saldo.' }, 404);
+    try {
+      return c.json(await creditos(clave));
+    } catch (error) {
+      return respuestaDeError(c, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- admin: models
+
+  app.get('/admin/modelos', async (c) => {
+    try {
+      const [analisis, redibujo] = await Promise.all([modelosAnalisis(), modelosRedibujo()]);
+      return c.json({ actuales: (await leerConfig()).modelos, analisis, redibujo });
+    } catch (error) {
+      return respuestaDeError(c, error);
+    }
+  });
+
+  app.get('/admin/modelos/precio', async (c) => {
+    const id = c.req.query('id') ?? '';
+    if (!/^[\w.-]+\/[\w.:-]+$/.test(id)) return c.json({ error: 'Modelo no válido.' }, 400);
+    try {
+      return c.json({ id, lineas: await precioRedibujo(id) });
+    } catch (error) {
+      return respuestaDeError(c, error);
+    }
+  });
+
+  app.put('/admin/modelos', async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const analisis = String(body?.analisis ?? '');
+    const redibujo = String(body?.redibujo ?? '');
+    try {
+      const [listaA, listaR] = await Promise.all([modelosAnalisis(), modelosRedibujo()]);
+      if (!listaA.some((m) => m.id === analisis)) return c.json({ error: `«${analisis}» no es un modelo de visión disponible.` }, 400);
+      if (!listaR.some((m) => m.id === redibujo)) return c.json({ error: `«${redibujo}» no es un modelo de imagen que acepte referencia.` }, 400);
+      await guardarModelos({ analisis, redibujo }, quien(c));
+      return c.json({ ok: true, actuales: { analisis, redibujo } });
+    } catch (error) {
+      return respuestaDeError(c, error);
+    }
+  });
+
+  app.get('/admin/cambios', async (c) => c.json({ cambios: await leerCambios() }));
 
   app.notFound((c) => c.json({ error: 'Ruta no encontrada.' }, 404));
   app.onError((error, c) => {

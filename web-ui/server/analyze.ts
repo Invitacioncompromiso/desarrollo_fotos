@@ -363,15 +363,54 @@ export interface RedrawResult {
   ms: number;
 }
 
+/** What the Images API says a model accepts (from /api/v1/images/models). */
+export type ParametrosImagen = Record<string, { type: string; values?: string[]; min?: number; max?: number }>;
+
 /**
- * One flat redraw of the logo. Seedream returns a single image per request, so
- * several versions are several requests, issued in parallel by the page.
+ * Request body for one redraw, using only what this model supports. Without a
+ * parameter list (unknown model), it sends the Seedream-style body, which is
+ * what the Images API documents.
+ */
+export function cuerpoRedibujo(
+  modelo: string,
+  image: string,
+  prompt: string,
+  options: { resolution: string; background: string; seed?: number },
+  parametros: ParametrosImagen | null,
+): Record<string, unknown> {
+  const admite = (p: string) => !parametros || p in parametros;
+  const valores = (p: string) => parametros?.[p]?.values;
+  const cuerpo: Record<string, unknown> = {
+    model: modelo,
+    prompt,
+    input_references: [{ type: 'image_url', image_url: { url: image } }],
+    response_format: 'b64_json',
+  };
+  if (admite('n')) cuerpo.n = 1;
+  // Same proportions as the original, so the redraw lines up with it.
+  if (admite('aspect_ratio') && (!valores('aspect_ratio') || valores('aspect_ratio')!.includes('auto'))) cuerpo.aspect_ratio = 'auto';
+  if (admite('resolution')) {
+    const permitidas = valores('resolution');
+    // The requested one if available, otherwise the highest the model offers.
+    cuerpo.resolution = !permitidas || permitidas.includes(options.resolution) ? options.resolution : permitidas[permitidas.length - 1];
+  }
+  if (admite('output_format')) cuerpo.output_format = !valores('output_format') || valores('output_format')!.includes('png') ? 'png' : valores('output_format')![0];
+  if (admite('background') && (!valores('background') || valores('background')!.includes(options.background))) cuerpo.background = options.background;
+  if (options.seed !== undefined && admite('seed')) cuerpo.seed = options.seed;
+  return cuerpo;
+}
+
+/**
+ * One flat redraw of the logo. Image models return a single image per request,
+ * so several versions are several requests, issued by the page.
  */
 export async function redraw(
   key: string,
   image: string,
   prompt: string,
   options: { resolution: string; background: string; seed?: number },
+  modelo: string = REDRAW_MODEL,
+  parametros: ParametrosImagen | null = null,
 ): Promise<RedrawResult> {
   const started = Date.now();
   const response = await fetchSeguro(IMAGES_ENDPOINT, {
@@ -381,19 +420,7 @@ export async function redraw(
       'Content-Type': 'application/json',
       'X-Title': 'Vectorizador de logos (local)',
     },
-    body: JSON.stringify({
-      model: REDRAW_MODEL,
-      prompt,
-      n: 1,
-      input_references: [{ type: 'image_url', image_url: { url: image } }],
-      // Same proportions as the original, so the redraw lines up with it.
-      aspect_ratio: 'auto',
-      resolution: options.resolution,
-      output_format: 'png',
-      background: options.background,
-      response_format: 'b64_json',
-      ...(options.seed !== undefined ? { seed: options.seed } : {}),
-    }),
+    body: JSON.stringify(cuerpoRedibujo(modelo, image, prompt, options, parametros)),
   }, 'redibujar');
   const payload: any = await response.json().catch(() => null);
   if (!response.ok) {

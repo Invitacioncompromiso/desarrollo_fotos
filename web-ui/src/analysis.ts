@@ -81,12 +81,15 @@ export interface ResultadoAnalisis {
 }
 
 export const modelos = [
+  // Empty = the model configured in the developer panel (Modelos).
+  { id: '', nombre: 'Modelo del panel' },
   { id: 'anthropic/claude-opus-5.5', nombre: 'Claude Opus 5.5 (máxima calidad)' },
   { id: 'anthropic/claude-sonnet-5.5', nombre: 'Claude Sonnet 5.5 (equilibrado)' },
   { id: 'anthropic/claude-haiku-5.5', nombre: 'Claude Haiku 5.5 (muy barato)' },
 ];
 
-export const MODELO_POR_DEFECTO = modelos[0].id;
+/** '' = use the model configured in the panel; others are per-request admin overrides. */
+export const MODELO_POR_DEFECTO = '';
 
 /** Claude sees no more than ~1568px on the long edge; larger only costs more. */
 const MAX_LADO = 1568;
@@ -241,7 +244,7 @@ export async function analizar(
     response = await fetch('api/analizar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imagen, modelo, proyecto: opciones.proyecto ?? undefined }),
+      body: JSON.stringify({ imagen, modelo: modelo || undefined, proyecto: opciones.proyecto ?? undefined }),
       signal: opciones.signal,
     });
   } catch (causa) {

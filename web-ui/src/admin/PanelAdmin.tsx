@@ -24,6 +24,9 @@ import { SettingsLayout, type SettingsNavItem } from '@/components/ui/settings-l
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 
 import { type ResumenServidor, type UsuarioAdmin, entrar, resumen, salir, sesionActual } from './api';
+import Modelos from './Modelos';
+import Proveedor from './Proveedor';
+import { Dato } from './piezas';
 
 const SECCIONES: (SettingsNavItem & { fase?: string; detalle?: string })[] = [
   { href: '#general', title: 'General', description: 'Cuenta y servidor', icon: <SettingsIcon /> },
@@ -32,7 +35,6 @@ const SECCIONES: (SettingsNavItem & { fase?: string; detalle?: string })[] = [
     title: 'Proveedor de IA',
     description: 'Clave y conexión',
     icon: <KeyRoundIcon />,
-    fase: '2b',
     detalle: 'Clave de OpenRouter guardada cifrada, prueba de conexión, límite y consumo de la clave, saldo de la cuenta.',
   },
   {
@@ -40,7 +42,6 @@ const SECCIONES: (SettingsNavItem & { fase?: string; detalle?: string })[] = [
     title: 'Modelos',
     description: 'Análisis y redibujo',
     icon: <BrainCircuitIcon />,
-    fase: '2b',
     detalle: 'Elegir el modelo del análisis y el del redibujo desde la lista real de OpenRouter, con sus precios.',
   },
   {
@@ -152,7 +153,15 @@ export default function PanelAdmin({ onVolver, onSesion }: { onVolver: () => voi
               activeHref={seccion}
               onNavigate={setSeccion}
             >
-              {seccion === '#general' ? <General usuario={usuario} /> : <Proximamente seccion={actual} />}
+              {seccion === '#general' ? (
+                <General usuario={usuario} />
+              ) : seccion === '#proveedor' ? (
+                <Proveedor />
+              ) : seccion === '#modelos' ? (
+                <Modelos />
+              ) : (
+                <Proximamente seccion={actual} />
+              )}
             </SettingsLayout>
           </div>
         )}
@@ -288,9 +297,12 @@ function General({ usuario }: { usuario: UsuarioAdmin }) {
             <>
               <Dato etiqueta="Clave de OpenRouter">
                 {datos.claveOpenRouter ? (
-                  <span className="font-mono">sk-or-{datos.claveOpenRouter}</span>
+                  <span className="font-mono">
+                    sk-or-{datos.claveOpenRouter}
+                    <span className="ms-1.5 text-xs text-muted-foreground">({datos.origenClave === 'panel' ? 'del panel' : 'del .env'})</span>
+                  </span>
                 ) : (
-                  <Badge variant="destructive">Falta en web-ui/.env</Badge>
+                  <Badge variant="destructive">Sin clave: añádela en Proveedor de IA</Badge>
                 )}
               </Dato>
               <Dato etiqueta="Modelo de análisis">
@@ -323,14 +335,5 @@ function Proximamente({ seccion }: { seccion: (typeof SECCIONES)[number] }) {
         <p className="text-sm text-muted-foreground">{seccion.detalle}</p>
       </CardContent>
     </Card>
-  );
-}
-
-function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-border py-2 text-sm last:border-0">
-      <span className="text-muted-foreground">{etiqueta}</span>
-      <span className="text-end">{children}</span>
-    </div>
   );
 }

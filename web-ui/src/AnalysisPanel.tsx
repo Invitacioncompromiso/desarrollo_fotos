@@ -66,7 +66,7 @@ export default function AnalysisPanel({
   setResaltado: (resaltado: Resaltado) => void;
   onUsarColores: (cantidad: number) => void;
 }) {
-  const [modelo, setModelo] = useState(() => leerPreferencia('analisis:modelo', MODELO_POR_DEFECTO));
+  const [modelo, setModelo] = useState(() => leerPreferencia('analisis:modelo-v2', MODELO_POR_DEFECTO));
   const [configurado, setConfigurado] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [gastoSesion, setGastoSesion] = useState(0);
@@ -170,7 +170,7 @@ export default function AnalysisPanel({
             value={modelo}
             onChange={(event) => {
               setModelo(event.target.value);
-              guardarPreferencia('analisis:modelo', event.target.value);
+              guardarPreferencia('analisis:modelo-v2', event.target.value);
             }}
             className="rounded-sm border border-border bg-card px-2 py-1.5 text-xs"
             aria-label="Modelo de IA"

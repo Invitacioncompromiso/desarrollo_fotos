@@ -2,7 +2,7 @@
 # Arranque del modo desarrollo (Dockerfile.dev). Tus archivos están en el
 # volumen: solo se clonan de GitHub la primera vez, después nunca se tocan.
 set -e
-DIR=/root/codigo/desarrollo_fotos
+DIR=/root/sistemas/desarrollo_fotos
 
 if [ ! -d "$DIR/.git" ]; then
   echo "Primera vez: clonando $REPO_URL en $DIR"

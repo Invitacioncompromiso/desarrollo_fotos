@@ -1,12 +1,12 @@
 # Vectorizador en MODO DESARROLLO como web pública.
 #
-# Tus archivos reales viven en el volumen /root/codigo/desarrollo_fotos: al
+# Tus archivos reales viven en el volumen /root/sistemas/desarrollo_fotos: al
 # guardar un archivo, la web cambia al momento (Vite), sin compilar ni desplegar.
 # Solo hace falta Deploy si cambia este archivo (el entorno), no tu código.
 #
 # En Easypanel: Source → Dockerfile path = Dockerfile.dev, y volúmenes
-#   codigo → /root/codigo   (tus archivos)
-#   datos  → /app/datos     (imágenes de clientes)
+#   sistemas → /root/sistemas (tus archivos)
+#   user     → /app/datos     (imágenes de clientes)
 # Para volver a producción: Dockerfile path = Dockerfile.
 
 FROM rust:1-slim-bookworm
@@ -31,9 +31,9 @@ ENV PORT=3000 \
     REPO_URL=https://github.com/Invitacioncompromiso/desarrollo_fotos.git
 
 COPY web-ui/scripts/arranque-dev.sh /usr/local/bin/arranque-dev.sh
-RUN chmod +x /usr/local/bin/arranque-dev.sh && mkdir -p /app/datos /root/codigo
+RUN chmod +x /usr/local/bin/arranque-dev.sh && mkdir -p /app/datos /root/sistemas
 
-WORKDIR /root/codigo
+WORKDIR /root/sistemas
 EXPOSE 3000
 # El primer arranque compila el motor y instala dependencias: tarda varios minutos.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=900s --retries=3 \

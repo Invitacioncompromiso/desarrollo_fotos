@@ -8,6 +8,8 @@
 
 # ---------------------------------------------------------------- 1. motor
 FROM rust:1-slim-bookworm AS wasm
+FROM node:20-bookworm-slim   # (o la que tengas)
+RUN apt-get update && apt-get install -y ca-certificates curl && rm -rf /var/lib/apt/lists/*
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pkg-config libssl-dev \
  && rm -rf /var/lib/apt/lists/*

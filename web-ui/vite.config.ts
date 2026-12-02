@@ -47,6 +47,11 @@ export default defineConfig(({ mode }) => ({
     }),
   ],
   server: {
+    // Modo desarrollo como web pública (Dockerfile.dev): acepta el dominio del
+    // servidor y conecta la recarga en vivo a través del HTTPS de Easypanel.
+    ...(process.env.VECTORIZADOR_DEV_PUBLICO
+      ? { allowedHosts: true as const, hmr: { clientPort: Number(process.env.VECTORIZADOR_HMR_PUERTO || 443) } }
+      : {}),
     // Saved paid results (images, JSON) must never trigger a reload.
     watch: { ignored: ['**/datos/**'] },
   },

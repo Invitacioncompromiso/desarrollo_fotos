@@ -1368,6 +1368,9 @@ export default function App() {
       )}
 
       {vistaAdmin && <PanelAdmin onVolver={() => irA(paso)} onSesion={setUsuarioAdmin} />}
+
+      {/* ---------------------------------------------- pie de página */}
+      <footer className="flex h-7 shrink-0 items-center justify-center border-t border-border bg-card text-xs text-muted-foreground">Jimi</footer>
     </div>
   );
 }

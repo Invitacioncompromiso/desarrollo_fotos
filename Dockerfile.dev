@@ -1,0 +1,41 @@
+# Vectorizador en MODO DESARROLLO como web pública.
+#
+# Tus archivos reales viven en el volumen /root/codigo/desarrollo_fotos: al
+# guardar un archivo, la web cambia al momento (Vite), sin compilar ni desplegar.
+# Solo hace falta Deploy si cambia este archivo (el entorno), no tu código.
+#
+# En Easypanel: Source → Dockerfile path = Dockerfile.dev, y volúmenes
+#   codigo → /root/codigo   (tus archivos)
+#   datos  → /app/datos     (imágenes de clientes)
+# Para volver a producción: Dockerfile path = Dockerfile.
+
+FROM rust:1-slim-bookworm
+
+# Node 24 (el mismo de producción) junto a Rust.
+COPY --from=node:24-bookworm-slim /usr/local/bin /usr/local/bin
+COPY --from=node:24-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=node:24-bookworm-slim /usr/local/include/node /usr/local/include/node
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates pkg-config libssl-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+# Motor de vectorizado (Rust → WebAssembly). Debe coincidir con Cargo.lock.
+RUN rustup target add wasm32-unknown-unknown
+ARG WASM_BINDGEN_VERSION=0.2.106
+RUN cargo install wasm-bindgen-cli --version ${WASM_BINDGEN_VERSION} --locked
+
+ENV PORT=3000 \
+    VECTORIZADOR_DATOS=/app/datos \
+    VECTORIZADOR_DEV_PUBLICO=1 \
+    REPO_URL=https://github.com/Invitacioncompromiso/desarrollo_fotos.git
+
+COPY web-ui/scripts/arranque-dev.sh /usr/local/bin/arranque-dev.sh
+RUN chmod +x /usr/local/bin/arranque-dev.sh && mkdir -p /app/datos /root/codigo
+
+WORKDIR /root/codigo
+EXPOSE 3000
+# El primer arranque compila el motor y instala dependencias: tarda varios minutos.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=900s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/estado').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["arranque-dev.sh"]
